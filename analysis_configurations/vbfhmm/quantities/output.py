@@ -655,3 +655,9 @@ mu2_newIso = Quantity("mu2_newIso")
 muon_VHttH_mask = Quantity("muon_VHttH_mask")
 nmuon_VHttH = Quantity("nmuon_VHttH")
 nmuon_VHttH_extra = Quantity("nmuon_VHttH_extra")
+
+electron_VHttH_mask=Quantity("electron_VHttH_mask")
+
+nelectron_VHttH=Quantity("nelectron_VHttH")
+
+nelectron_VHttH_extra=Quantity("nelectron_VHttH_extra")

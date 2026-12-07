@@ -15,6 +15,26 @@
 enum Channel { MT = 0, ET = 1, TT = 2, EM = 3 };
 
 namespace basefunctions {
+inline ROOT::RDF::RNode LooseVHttHMuonMask(ROOT::RDF::RNode df,const std::string& out,
+ const std::string& pt,const std::string& eta,const std::string& global,
+ const std::string& tracker,const std::string& medium,const std::string& mini,
+ float minpt,float maxeta,float maxiso){
+ return df.Define(out,[=](const ROOT::RVec<float>& p,const ROOT::RVec<float>& e,
+ const ROOT::RVec<Bool_t>& g,const ROOT::RVec<Bool_t>& t,const ROOT::RVec<Bool_t>& m,
+ const ROOT::RVec<float>& iso){ROOT::RVec<int> mask(p.size(),0);
+ for(size_t i=0;i<p.size();++i) mask[i]=p[i]>minpt && std::abs(e.at(i))<maxeta &&
+ (g.at(i)||t.at(i)) && m.at(i) && iso.at(i)<maxiso;
+ return mask;},{pt,eta,global,tracker,medium,mini});
+}
+inline ROOT::RDF::RNode LooseVHttHElectronMask(ROOT::RDF::RNode df,const std::string& out,
+ const std::string& pt,const std::string& eta,const std::string& mini,
+ float minpt,float maxeta,float maxiso){
+ return df.Define(out,[=](const ROOT::RVec<float>& p,const ROOT::RVec<float>& e,
+ const ROOT::RVec<float>& iso){ROOT::RVec<int> mask(p.size(),0);
+ for(size_t i=0;i<p.size();++i) mask[i]=p[i]>minpt && std::abs(e.at(i))<maxeta && iso.at(i)<maxiso;
+ return mask;},{pt,eta,mini});
+}
+
 inline ROOT::RDF::RNode FSRNewIso(ROOT::RDF::RNode df,const std::string& out,
  const std::string& rawpt,const std::string& iso,const std::string& finalpt,
  const std::string& eta,const std::string& phi,const std::string& idx,
