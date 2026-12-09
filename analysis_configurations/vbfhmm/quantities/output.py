@@ -661,3 +661,6 @@ electron_VHttH_mask=Quantity("electron_VHttH_mask")
 nelectron_VHttH=Quantity("nelectron_VHttH")
 
 nelectron_VHttH_extra=Quantity("nelectron_VHttH_extra")
+
+perjet_weights_v2 = Quantity("perjet_weights_v2")
+perjet_weight_v2 = Quantity("perjet_weight_v2")

@@ -1,5 +1,6 @@
 # V5: 2024 data uses per-jet veto-map removal for diagnostic comparison.
 from __future__ import annotations  # needed for type annotations in > python 3.7
+from .producers import perjetweights
 from .producers import lepton_v7
 from .producers import muons_v6
 from .producers import muon_stages
@@ -1558,6 +1559,18 @@ def build_config(
                 q.n_jets_matched_genjet,
             ],
         )
+
+    # V2 weights are stored separately; do not multiply with legacy DY reweighting.
+    if sample != "data" and era in ("2024", "2025", "2026"):
+        configuration.add_config_parameters("vbfhmm", {
+            "perjet_weight_file": f"data/perjetweights/v2/hmm_perjet_{era}.json.gz",
+        })
+        configuration.add_producers("vbfhmm", [perjetweights.Weights, perjetweights.Nominal])
+        configuration.add_outputs("vbfhmm", [
+            q.perjet_weights_v2, q.perjet_weight_v2,
+            nanoAOD.Jet_associatedGenJet,
+            q.dimuon_fsr_kit_bsc_pt, q.is_dyjets, q.is_wjets,
+        ])
 
     # Pileup uncertainties: produce and store variations only for MC.
     if sample != "data":

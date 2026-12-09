@@ -1,0 +1,37 @@
+#ifndef CROWN_PERJETWEIGHTS_HXX
+#define CROWN_PERJETWEIGHTS_HXX
+#include "ROOT/RDataFrame.hxx"
+#include "ROOT/RVec.hxx"
+#include "correction.h"
+#include <cmath>
+#include <stdexcept>
+namespace basefunctions {
+inline ROOT::RDF::RNode CollectionWeight(ROOT::RDF::RNode df,const std::string& out,const std::string& input){
+ return df.Define(out,[](const ROOT::RVec<double>& weights){return weights.at(0);},{input});
+}
+
+inline ROOT::RDF::RNode PerJetEventWeights(ROOT::RDF::RNode df,
+ const std::string& out,const std::string& collection,const std::string& pt,
+ const std::string& eta,const std::string& gen,const std::string& vbf,
+ const std::string& ptll,const std::string& filename,bool isdy,bool isw){
+ auto cs=correction::CorrectionSet::from_file(filename);
+ auto jw=cs->at("jet_weight"),dy=cs->at("dy_g"),w=cs->at("wjets_g");
+ const std::vector<std::string> keys={"nominal","stat_rep00_up","stat_rep00_down","stat_rep01_up","stat_rep01_down","stat_rep02_up","stat_rep02_down","stat_rep03_up","stat_rep03_down","stat_rep04_up","stat_rep04_down","stat_rep05_up","stat_rep05_down","stat_rep06_up","stat_rep06_down","stat_rep07_up","stat_rep07_down","stat_rep08_up","stat_rep08_down","stat_rep09_up","stat_rep09_down","nonclosure_Top_up","nonclosure_Top_down","nonclosure_Zmm_up","nonclosure_Zmm_down"};
+ return df.Define(out,[=](const ROOT::RVec<int>& indices,const ROOT::RVec<float>& p,
+ const ROOT::RVec<float>& e,const ROOT::RVec<short>& g,bool isvbf,float ll){
+ ROOT::RVec<double> result;result.reserve(keys.size());
+ for(const auto& key:keys){double value=1.;
+ for(int i:indices){
+ if(!(p.at(i)>25.f) || !(std::abs(e.at(i))<4.7f))
+ throw std::runtime_error("Perjet weights require analysis jets pt>25 and abs(eta)<4.7");
+ value*=jw->evaluate({key,int(g.at(i)>=0),double(e.at(i)),double(p.at(i))});
+ }
+ if(isdy)value*=dy->evaluate({key,int(isvbf),int(indices.size()),double(ll)});
+ else if(isw)value*=w->evaluate({key,int(indices.size())});
+ if(!std::isfinite(value))throw std::runtime_error("Nonfinite perjet event weight");
+ result.push_back(value);
+ }return result;
+ },{collection,pt,eta,gen,vbf,ptll});
+}
+}
+#endif

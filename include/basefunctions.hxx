@@ -10,6 +10,7 @@
 #include "utility/utility.hxx"
 #include <nlohmann/json.hpp>
 #include <cmath>
+#include "perjetweights.hxx"
 #include <Math/Vector4D.h>
 
 enum Channel { MT = 0, ET = 1, TT = 2, EM = 3 };
