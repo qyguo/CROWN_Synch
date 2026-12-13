@@ -1543,7 +1543,7 @@ def build_config(
         configuration.add_producers("vbfhmm", sel.UnitWeights)
     else:
         configuration.add_config_parameters("vbfhmm", {
-            "perjet_weight_file": f"data/perjetweights/v2/hmm_perjet_{era}.json.gz",
+            "perjet_weight_file": f"data/perjetweights/v2/hmm_perjet_{era}_real_njet.json.gz",
             "isomu24_plateau_pt": 26.0,
         })
         configuration.add_producers("vbfhmm", [

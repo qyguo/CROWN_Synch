@@ -35,6 +35,12 @@ def calculate(data, cs, keys, suffix=""):
                   & (data["nelectron_VHttH_extra"] == 0))
         vbf = vbf & ak.to_numpy(vetoes)
     ptll = ak.to_numpy(data["dimuon_fsr_kit_bsc_pt"]).astype(float)
+    def count_input(name):
+        arg = next(v for v in cs[name].inputs if v.name == "njet")
+        return counts.astype(float) if arg.type == "real" else counts
+
+    dy_counts = count_input("dy_g")
+    w_counts = count_input("wjets_g")
     result = {}
     for key in keys:
         product = np.ones(len(counts))
@@ -42,8 +48,8 @@ def calculate(data, cs, keys, suffix=""):
             values = cs["jet_weight"].evaluate(key, matched, eta, pt)
             product = ak.to_numpy(ak.prod(ak.unflatten(values, counts), axis=1))
         result[branch(key, "w_perjet")] = product
-        result[branch(key, "w_DY")] = cs["dy_g"].evaluate(key, vbf, counts, ptll)
-        result[branch(key, "w_wjets")] = cs["wjets_g"].evaluate(key, counts)
+        result[branch(key, "w_DY")] = cs["dy_g"].evaluate(key, vbf, dy_counts, ptll)
+        result[branch(key, "w_wjets")] = cs["wjets_g"].evaluate(key, w_counts)
     if any(not np.isfinite(values).all() for values in result.values()):
         raise ValueError("Nonfinite weight")
     return result
