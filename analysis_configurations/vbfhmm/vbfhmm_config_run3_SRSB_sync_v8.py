@@ -529,6 +529,7 @@ def build_config(
                 }
             ),
             "muon_trigger_sf_name": "NUM_IsoMu24_DEN_CutBasedIdTight_and_PFIsoTight",
+            "medium_trigger_sf_name": "NUM_IsoMu24_DEN_CutBasedIdMedium_and_PFIsoMedium",
             "muon_split": split_pt,
             "low_id_sf": "NUM_TightID_DEN_TrackerMuons",
             "low_iso_sf": "NUM_TightPFIso_DEN_TightID",
@@ -1202,7 +1203,7 @@ def build_config(
             #
             muons.LVMu1,
             muons.LVMu2,
-            triggers.GenerateSingleMuonTriggerFlagsForDiMuChannel_2022,
+            sel.Trigger,
             # vvfhmm the trigger-matched muon should have pT > 29 (26) for 2017 (2016,18)
 
             #
@@ -1222,7 +1223,7 @@ def build_config(
             p4.genmet_pt,
             p4.genmet_phi,
 
-            scalefactors.MuonIsoMu24SF,
+            sel.TriggerSF,
             sel.MuonSF, #2 mu from H
             event.MuonScaReBSCSelected,
             fsrPhoton.muon_fsrPhotonIdx_1,
@@ -1370,7 +1371,7 @@ def build_config(
             q.Flag_dimuon_Zmass_veto,
             q.Flag_LeptonChargeSumVeto,
             q.Flag_DiMuonFromHiggs,
-            triggers.GenerateSingleMuonTriggerFlagsForDiMuChannel_2022.output_group,
+            sel.Trigger.output_group,
 
             # gen
 
@@ -1546,7 +1547,7 @@ def build_config(
             "isomu24_plateau_pt": 26.0,
         })
         configuration.add_producers("vbfhmm", [
-            sel.TriggerApprox, sel.JetFactors, *sel.NominalFactors])
+            sel.TriggerApprox, sel.JetFactors, sel.NominalFactors])
         configuration.add_outputs("vbfhmm", [
             nanoAOD.Jet_associatedGenJet, q.dimuon_fsr_kit_bsc_pt, *sel.Vectors])
 
@@ -1653,7 +1654,7 @@ def build_config(
                 p4.genmu2_fromH_mass,
                 jets.GEN_GoodJets,
                 jets.NumberOfGoodGENJets,
-                scalefactors.MuonIsoMu24SF,
+                sel.TriggerSF,
             sel.MuonSF,
             ],
             samples=["data"],
@@ -1671,14 +1672,20 @@ def build_config(
                 shift_config={"vbfhmm": {"muon_sf_varation": "syst" + direction.lower()}},
                 producers={"vbfhmm": [sel.MuonSF]}))
             for region in regions:
+                name = f"jer{region}{direction}"
+                for vector in sel.Vectors:
+                    vector.ignore_shift("__" + name, "vbfhmm")
                 configuration.add_shift(SystematicShift(
-                    name=f"jer{region}{direction}",
+                    name=name,
                     shift_config={"global": {"jet_jer_shift": '"' + direction.lower() + '"',
                                              "jer_region_tag": region}},
                     producers={"global": [sel.JetPtMC]}))
             for source in sources:
+                name = f"jes{source}{direction}"
+                for vector in sel.Vectors:
+                    vector.ignore_shift("__" + name, "vbfhmm")
                 configuration.add_shift(SystematicShift(
-                    name=f"jes{source}{direction}",
+                    name=name,
                     shift_config={"global": {"jet_jes_shift": sign,
                                              "jet_jes_sources": '{"Regrouped_' + source + '"}'}},
                     producers={"global": [sel.JetPtMC]}))

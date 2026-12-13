@@ -34,6 +34,10 @@ def check(directory, config, sample):
     assert not {"perjet_weight_v2", "perjet_weights_v2", "is_dyjets", "is_wjets"} & columns
     assert ("basefunctions::IsoMu24Approx(" in code) == mc
     assert "PerJetEventWeights(" not in code
+    assert '"trg_single_mu24", "muon_leadingp4_H", "muon_subleadingp4_H"' in code
+    assert code.count("basefunctions::JetFactors(") == int(mc)
+    assert code.count("basefunctions::JetFactors<true>(") == (35 if baseline and mc else int(mc))
+    assert not any("_variations__" in name for name in columns)
     assert "is_vbf_anypair" not in columns and "is_vbf_maxmjj" not in columns
     assert "FilterFlagLepChargeSum" not in code
     assert "CandidateJetMask(" in code and "Electron_mvaNoIso_WP90" in code
@@ -41,7 +45,9 @@ def check(directory, config, sample):
     assert f'"good_muon_collection", {window})' in code
     if mc:
         assert {"LHE_pdf_weights", "LHE_scale_weights", "Jet_genJetIdx"} <= columns
-        assert code.count("basefunctions::MuonSplitSF(") == (12 if baseline else 4)
+        assert code.count("basefunctions::MuonSplitSF(") == (14 if baseline else 6)
+        assert code.count("NUM_IsoMu24_DEN_CutBasedIdMedium_and_PFIsoMedium") == 2
+        assert code.count("NUM_IsoMu24_DEN_CutBasedIdTight_and_PFIsoTight") == 2
         assert '"all", true)' in code
     assert "HighestPtOSPair(" in code
     assert {"mu1_fromH_ptErr", "mu2_fromH_ptErr"} <= columns
@@ -65,7 +71,7 @@ def check(directory, config, sample):
             assert (f'"good_jet_collection{suffix}", "Jet_pt_corrected{suffix}", "Jet_eta", '
                     f'"Jet_genJetIdx", "{flag}", "dimuon_fsr_kit_bsc_pt"') in code
             for name in factors:
-                assert {name + suffix, name + "_variations" + suffix} <= columns
+                assert {name + suffix, name + "_variations"} <= columns
     print(config, sample, "OK")
 
 

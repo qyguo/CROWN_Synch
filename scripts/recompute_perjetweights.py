@@ -66,6 +66,8 @@ def main():
         schema = json.load(source)
     correction = next(c for c in schema['corrections'] if c['name']=='jet_weight')
     keys = [x['key'] for x in correction['data']['content']]
+    if suffix:
+        keys = ["nominal"]
     cs = correctionlib.CorrectionSet.from_file(args.json)
     columns = ['run','lumi','event','good_jet_collection'+suffix,'Jet_pt_corrected'+suffix,'Jet_eta',
                'Jet_genJetIdx','is_vbf_leading'+suffix,'dimuon_fsr_kit_bsc_pt']

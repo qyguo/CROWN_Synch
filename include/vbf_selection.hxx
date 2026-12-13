@@ -65,10 +65,11 @@ inline ROOT::RDF::RNode CandidateJetMask(
 inline ROOT::RDF::RNode MuonSplitSF(
     ROOT::RDF::RNode df, const std::string &out, const std::string &pt,
     const std::string &eta, const std::string &file, const std::string &low,
-    const std::string &high, float split, const std::string &variation) {
+    const std::string &high, float split, const std::string &variation, float plateau = -1.f) {
     auto corrections = correction::CorrectionSet::from_file(file);
     auto tight = corrections->at(low), loose = corrections->at(high);
     return df.Define(out, [=](float p, float e) {
+        if (plateau >= 0 && (!(p > plateau) || !(std::abs(e) < 2.4))) return 1.;
         const auto &sf = p < split ? tight : loose;
         const double result = sf->evaluate({std::abs(double(e)), double(p), variation});
         if (!std::isfinite(result)) throw std::runtime_error("Invalid muon SF");

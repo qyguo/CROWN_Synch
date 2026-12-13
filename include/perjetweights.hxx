@@ -51,19 +51,26 @@ inline ROOT::RDF::RNode IsoMu24Approx(
     }, {pt1, pt2, sf1, sf2});
 }
 
-template <typename Evaluate>
-inline ROOT::RVec<double> EvaluateFactors(Evaluate evaluate) {
-    ROOT::RVec<double> result;
-    result.reserve(PerJetKeys().size());
-    for (const auto &key : PerJetKeys()) {
-        const double value = evaluate(key);
-        if (!std::isfinite(value)) throw std::runtime_error("Nonfinite jet factor: " + key);
-        result.push_back(value);
+template <bool nominalOnly, typename Evaluate>
+inline auto EvaluateFactors(Evaluate evaluate) {
+    if constexpr (nominalOnly) {
+        const double value = evaluate("nominal");
+        if (!std::isfinite(value)) throw std::runtime_error("Nonfinite nominal jet factor");
+        return value;
+    } else {
+        ROOT::RVec<double> result;
+        result.reserve(PerJetKeys().size());
+        for (const auto &key : PerJetKeys()) {
+            const double value = evaluate(key);
+            if (!std::isfinite(value)) throw std::runtime_error("Nonfinite jet factor: " + key);
+            result.push_back(value);
+        }
+        return result;
     }
-    return result;
 }
 
 // Re-evaluate all three independently for each shifted collection. No process flags.
+template <bool nominalOnly = false>
 inline ROOT::RDF::RNode JetFactors(
     ROOT::RDF::RNode df, const std::string &jetsOut, const std::string &dyOut,
     const std::string &wOut, const std::string &collection, const std::string &pt,
@@ -74,7 +81,7 @@ inline ROOT::RDF::RNode JetFactors(
     auto jets = df.Define(jetsOut, [jw](const ROOT::RVec<int> &indices,
                          const ROOT::RVec<float> &p, const ROOT::RVec<float> &e,
                          const ROOT::RVec<short> &g) {
-        return EvaluateFactors([&](const std::string &key) {
+        return EvaluateFactors<nominalOnly>([&](const std::string &key) {
             double product = 1.;
             for (int i : indices) {
                 product *= jw->evaluate({key, int(g.at(i) >= 0), double(e.at(i)), double(p.at(i))});
@@ -83,12 +90,12 @@ inline ROOT::RDF::RNode JetFactors(
         });
     }, {collection, pt, eta, gen});
     auto withDY = jets.Define(dyOut, [dy](const ROOT::RVec<int> &indices, bool flag, float ll) {
-        return EvaluateFactors([&](const std::string &key) {
+        return EvaluateFactors<nominalOnly>([&](const std::string &key) {
             return dy->evaluate({key, int(flag), int(indices.size()), double(ll)});
         });
     }, {collection, vbf, ptll});
     return withDY.Define(wOut, [w](const ROOT::RVec<int> &indices) {
-        return EvaluateFactors([&](const std::string &key) {
+        return EvaluateFactors<nominalOnly>([&](const std::string &key) {
             return w->evaluate({key, int(indices.size())});
         });
     }, {collection});

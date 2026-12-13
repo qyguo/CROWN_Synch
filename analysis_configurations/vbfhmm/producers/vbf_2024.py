@@ -1,7 +1,7 @@
 """Shared 2024 sync and SRSB selection."""
-from code_generation.producer import Filter, Producer, ProducerGroup
+from code_generation.producer import Filter, Producer, ProducerGroup, ExtendedVectorProducer
 from ..quantities import nanoAOD as n, output as q
-from . import electrons, event, jets, lepton_v7, muons
+from . import electrons, event, jets, lepton_v7, muons, triggers
 
 
 def global_step(name, source):
@@ -101,8 +101,22 @@ JetFactors = Producer(name="IndependentJetFactors",
     input=[q.good_jet_collection, q.Jet_pt_corrected, n.Jet_eta, n.Jet_associatedGenJet,
            q.is_vbf_leading, q.dimuon_fsr_kit_bsc_pt],
     output=Vectors, scopes=["vbfhmm"])
-NominalFactors = [
-    Producer(name="Nominal_" + out.name, call="basefunctions::CollectionWeight({df}, {output}, {input})",
-             input=[vec], output=[out], scopes=["vbfhmm"])
-    for vec, out in zip(Vectors, Factors)
-]
+NominalFactors = Producer(name="NominalJetFactors",
+    call=JetFactors.call.replace("JetFactors(", "JetFactors<true>("),
+    input=JetFactors.input["vbfhmm"], output=Factors, scopes=["vbfhmm"])
+
+Trigger = ExtendedVectorProducer(
+    name="HiggsPairTrigger", call=triggers.GenerateSingleMuonTriggerFlagsForDiMuChannel_2022.call,
+    input=[q.muon_leadingp4_H, q.muon_subleadingp4_H, n.TriggerObject_bit,
+           n.TriggerObject_id, n.TriggerObject_pt, n.TriggerObject_eta, n.TriggerObject_phi],
+    output="flagname", scope=["vbfhmm"], vec_config="singlemuon_trigger")
+
+TriggerSF = ProducerGroup(name="HiggsPairTriggerSF", call=None, input=None, output=None,
+    scopes=["vbfhmm"], subproducers=[
+        Producer(name=f"Muon{i}PlateauSF",
+            call=('basefunctions::MuonSplitSF({df}, {output}, {input}, "{muon_sf_file}", '
+                  '"{muon_trigger_sf_name}", "{medium_trigger_sf_name}", '
+                  '{muon_split}, "nominal", {isomu24_plateau_pt})'),
+            input=[getattr(q, f"mu{i}_fsr_kit_bsc_pt"), getattr(q, f"mu{i}_fsr_kit_bsc_eta")],
+            output=[getattr(q, f"mu{i}_IsoMu24_sf")], scopes=["vbfhmm"])
+        for i in (1, 2)])

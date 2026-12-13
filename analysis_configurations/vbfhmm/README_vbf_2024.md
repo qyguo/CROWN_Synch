@@ -8,6 +8,11 @@ Trigger selection remains downstream. In both configs is_vbf_leading includes th
 zero extra VHttH muons and electrons, fewer than two loose b jets and zero medium
 b jets. Only baseline filters on this flag. Sync retains failing entries.
 
+trg_single_mu24 matches the two Higgs candidates. Above 26 GeV, trigger SFs
+use Tight ID/Tight PF isolation below 30 GeV and Medium ID/Medium PF isolation
+at or above 30 GeV. Verify both correction names in the Summer24 payload.
+The high-pT selection still uses loose newIso.
+
 IsoMu24_event_sf_approx stores the plateau approximation. For two corrected
 muons above 26 GeV it is 1 - (1 - sf1)(1 - sf2). For one eligible muon it is
 that muon’s SF. For no eligible muons or data it is 1. This diagnostic is
@@ -53,7 +58,7 @@ discarded by the original selection.
 Each MC event stores w_perjet (product over selected jets), w_DY (dy_g),
 and w_wjets (wjets_g) separately. All three scalars are 1 for data.
 The corresponding MC _variations vectors follow data/perjetweights/v2/variation_order.json.
-Each jet shift has its own scalars and vectors. The friend uses scalar
+Only nominal jets have variation vectors. Each jet shift re-evaluates the three scalars only. The friend uses scalar
 branches like w_DY__stat_rep00_up for the chosen collection.
 Choose the applicable factors downstream, using the same replica key.
 The fit uses an any-pair flag, whereas this analysis uses the leading pair
