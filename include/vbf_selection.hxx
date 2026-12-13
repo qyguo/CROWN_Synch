@@ -1,3 +1,4 @@
+#include "checked_correction.hxx"
 #pragma once
 #include "ROOT/RDataFrame.hxx"
 #include <Math/Vector4D.h>
@@ -71,7 +72,7 @@ inline ROOT::RDF::RNode MuonSplitSF(
     return df.Define(out, [=](float p, float e) {
         if (plateau >= 0 && (!(p > plateau) || !(std::abs(e) < 2.4))) return 1.;
         const auto &sf = p < split ? tight : loose;
-        const double result = sf->evaluate({std::abs(double(e)), double(p), variation});
+        const double result = crown::evaluate(sf, {std::abs(double(e)), double(p), variation});
         if (!std::isfinite(result)) throw std::runtime_error("Invalid muon SF");
         return result;
     }, {pt, eta});

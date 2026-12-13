@@ -1,3 +1,4 @@
+#include "../include/checked_correction.hxx"
 #include "../include/jer_regions.hxx"
 #ifndef GUARDJETS_H
 #define GUARDJETS_H
@@ -3242,7 +3243,7 @@ JetPtCorrection_2022_v15_v3(ROOT::RDF::RNode df, const std::string &corrected_je
   auto evalL1 = [L1_eval](float area, float eta, float pt, float rho) -> float {
     if (std::abs(eta) >= 4.7f) return 1.0f;
     // L1FastJet is typically {area, eta, pt, rho}
-    return (float)L1_eval->evaluate({area, eta, pt, rho});
+    return (float)crown::evaluate(L1_eval, {area, eta, pt, rho});
   };
 
   auto evalL2 = [L2_eval](float eta, float phi, float pt) -> float {
@@ -3250,16 +3251,16 @@ JetPtCorrection_2022_v15_v3(ROOT::RDF::RNode df, const std::string &corrected_je
     if (std::abs(phi) >= 3.1416f) return 1.0f;
     // Most often {eta, pt}; sometimes {eta, pt, rho}
     //try {
-    //  return (float)L2_eval->evaluate({eta, pt});
+    //  return (float)crown::evaluate(L2_eval, {eta, pt});
     //} catch (const std::exception &) {
-    //  return (float)L2_eval->evaluate({eta, pt, rho});
+    //  return (float)crown::evaluate(L2_eval, {eta, pt, rho});
     //}
-    return (float)L2_eval->evaluate({eta, phi, pt});
+    return (float)crown::evaluate(L2_eval, {eta, phi, pt});
   };
 
   auto evalL3 = [L3_eval](float eta, float pt) -> float {
     if (std::abs(eta) >= 4.7f) return 1.0f;
-    return (float)L3_eval->evaluate({eta, pt});
+    return (float)crown::evaluate(L3_eval, {eta, pt});
   };
 
   // ----------------------------------------------------------------------
@@ -3267,7 +3268,7 @@ JetPtCorrection_2022_v15_v3(ROOT::RDF::RNode df, const std::string &corrected_je
   // ----------------------------------------------------------------------
   auto JER_resolution_evaluator = cset->at(jer_tag + "_PtResolution_" + jec_algo);
   auto JetEnergyResolution = [JER_resolution_evaluator](float eta, float pt, float rho) -> float {
-    if (std::abs(eta) < 4.7f) return (float)JER_resolution_evaluator->evaluate({eta, pt, rho});
+    if (std::abs(eta) < 4.7f) return (float)crown::evaluate(JER_resolution_evaluator, {eta, pt, rho});
     return 1.0f;
   };
 
@@ -3279,8 +3280,8 @@ JetPtCorrection_2022_v15_v3(ROOT::RDF::RNode df, const std::string &corrected_je
           float eta, float pt, const std::string &shift) -> float {
         if (std::abs(eta) >= 5.191f) return 1.0f;
 
-        const float sf = (float)JER_SF_evaluator->evaluate({eta, pt});
-        const float unc = (float)JER_SF_unc_evaluator->evaluate({eta, pt});
+        const float sf = (float)crown::evaluate(JER_SF_evaluator, {eta, pt});
+        const float unc = (float)crown::evaluate(JER_SF_unc_evaluator, {eta, pt});
 
         if (shift == "up") {
           return sf + unc;
@@ -3298,7 +3299,7 @@ JetPtCorrection_2022_v15_v3(ROOT::RDF::RNode df, const std::string &corrected_je
   auto jet_veto_map_evaluator = correction::CorrectionSet::from_file(jet_veto_map)->at(jet_veto_tag);
   auto jet_veto_SF = [jet_veto_map_evaluator](float eta, float phi) -> float {
     if (std::abs(eta) < 5.19f && std::abs(phi) < 3.14159f)
-      return (float)jet_veto_map_evaluator->evaluate({"jetvetomap", eta, phi});
+      return (float)crown::evaluate(jet_veto_map_evaluator, {"jetvetomap", eta, phi});
     return 0.0f;
   };
 
@@ -3436,7 +3437,7 @@ JetPtCorrection_2022_v15_v3(ROOT::RDF::RNode df, const std::string &corrected_je
               if (JetEnergyScaleShifts.size() == 1) {
                 float sf = 1.0f;
                 if (std::abs(eta_values.at(i)) < 4.7f) {
-                  sf = (float)JetEnergyScaleShifts.at(0)->evaluate({eta_values.at(i), pt_unc_eval});
+                  sf = (float)crown::evaluate(JetEnergyScaleShifts.at(0), {eta_values.at(i), pt_unc_eval});
                 }
                 pt_scale_sf = 1.0f + (float)jes_shift * sf;
               } else if (JetEnergyScaleShifts.size() > 1) {
@@ -3444,7 +3445,7 @@ JetPtCorrection_2022_v15_v3(ROOT::RDF::RNode df, const std::string &corrected_je
                 for (const auto &eval : JetEnergyScaleShifts) {
                   float sf = 1.0f;
                   if (std::abs(eta_values.at(i)) < 4.7f) {
-                    sf = (float)eval->evaluate({eta_values.at(i), pt_unc_eval});
+                    sf = (float)crown::evaluate(eval, {eta_values.at(i), pt_unc_eval});
                   }
                   quad_sum += sf * sf;
                 }

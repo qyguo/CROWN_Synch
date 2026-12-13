@@ -1,3 +1,4 @@
+#include "checked_correction.hxx"
 #ifndef CROWN_PERJETWEIGHTS_HXX
 #define CROWN_PERJETWEIGHTS_HXX
 #include "ROOT/RDataFrame.hxx"
@@ -84,19 +85,19 @@ inline ROOT::RDF::RNode JetFactors(
         return EvaluateFactors<nominalOnly>([&](const std::string &key) {
             double product = 1.;
             for (int i : indices) {
-                product *= jw->evaluate({key, int(g.at(i) >= 0), double(e.at(i)), double(p.at(i))});
+                product *= crown::evaluate(jw, {key, int(g.at(i) >= 0), double(e.at(i)), double(p.at(i))});
             }
             return product;
         });
     }, {collection, pt, eta, gen});
     auto withDY = jets.Define(dyOut, [dy](const ROOT::RVec<int> &indices, bool flag, float ll) {
         return EvaluateFactors<nominalOnly>([&](const std::string &key) {
-            return dy->evaluate({key, int(flag), int(indices.size()), double(ll)});
+            return crown::evaluate(dy, {key, int(flag), int(indices.size()), double(ll)});
         });
     }, {collection, vbf, ptll});
     return withDY.Define(wOut, [w](const ROOT::RVec<int> &indices) {
         return EvaluateFactors<nominalOnly>([&](const std::string &key) {
-            return w->evaluate({key, int(indices.size())});
+            return crown::evaluate(w, {key, int(indices.size())});
         });
     }, {collection});
 }

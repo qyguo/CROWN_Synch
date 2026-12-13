@@ -1,3 +1,4 @@
+#include "../include/checked_correction.hxx"
 #ifndef GUARD_REWEIGHTING_H
 #define GUARD_REWEIGHTING_H
 
@@ -73,7 +74,7 @@ ROOT::RDF::RNode puweights(ROOT::RDF::RNode df, const std::string &weightname,
     auto df1 =
         df.Define(weightname,
                   [evaluator, variation](const float &pu) {
-                      double weight = evaluator->evaluate({pu, variation});
+                      double weight = crown::evaluate(evaluator, {pu, variation});
                       return weight;
                   },
                   {truePU});
