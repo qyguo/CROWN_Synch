@@ -74,7 +74,13 @@ def main():
     keys = [x['key'] for x in correction['data']['content']]
     if suffix:
         keys = ["nominal"]
-    cs = correctionlib.CorrectionSet.from_file(args.json)
+    # Match the C++ loader without modifying the input file.
+    for corr in schema["corrections"]:
+        if corr["name"] in ("dy_g", "wjets_g"):
+            for arg in corr["inputs"]:
+                if arg["name"] == "njet" and arg["type"] == "int":
+                    arg["type"] = "real"
+    cs = correctionlib.CorrectionSet.from_string(json.dumps(schema))
     columns = ['run','lumi','event','good_jet_collection'+suffix,'Jet_pt_corrected'+suffix,'Jet_eta',
                'Jet_genJetIdx','is_vbf_leading'+suffix,'dimuon_fsr_kit_bsc_pt']
     with uproot.open(args.input) as source:

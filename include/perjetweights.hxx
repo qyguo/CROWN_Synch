@@ -1,4 +1,5 @@
 #include "checked_correction.hxx"
+#include "perjet_payload.hxx"
 #ifndef CROWN_PERJETWEIGHTS_HXX
 #define CROWN_PERJETWEIGHTS_HXX
 #include "ROOT/RDataFrame.hxx"
@@ -21,7 +22,7 @@ inline ROOT::RDF::RNode PerJetEventWeights(ROOT::RDF::RNode df,
  const std::string& out,const std::string& collection,const std::string& pt,
  const std::string& eta,const std::string& gen,const std::string& vbf,
  const std::string& ptll,const std::string& filename,bool isdy,bool isw){
- auto cs=correction::CorrectionSet::from_file(filename);
+ auto cs=crown::loadPerJetPayload(filename);
  auto jw=cs->at("jet_weight"),dy=cs->at("dy_g"),w=cs->at("wjets_g");
  const auto &keys = PerJetKeys();
  return df.Define(out,[=](const ROOT::RVec<int>& indices,const ROOT::RVec<float>& p,
@@ -33,8 +34,8 @@ inline ROOT::RDF::RNode PerJetEventWeights(ROOT::RDF::RNode df,
  throw std::runtime_error("Perjet weights require analysis jets pt>25 and abs(eta)<4.7");
  value*=jw->evaluate({key,int(g.at(i)>=0),double(e.at(i)),double(p.at(i))});
  }
- if(isdy)value*=dy->evaluate({key,int(isvbf),int(indices.size()),double(ll)});
- else if(isw)value*=w->evaluate({key,int(indices.size())});
+ if(isdy)value*=dy->evaluate({key,int(isvbf),double(indices.size()),double(ll)});
+ else if(isw)value*=w->evaluate({key,double(indices.size())});
  if(!std::isfinite(value))throw std::runtime_error("Nonfinite perjet event weight");
  result.push_back(value);
  }return result;
@@ -77,7 +78,7 @@ inline ROOT::RDF::RNode JetFactors(
     const std::string &wOut, const std::string &collection, const std::string &pt,
     const std::string &eta, const std::string &gen, const std::string &vbf,
     const std::string &ptll, const std::string &filename) {
-    auto cs = correction::CorrectionSet::from_file(filename);
+    auto cs = crown::loadPerJetPayload(filename);
     auto jw = cs->at("jet_weight"), dy = cs->at("dy_g"), w = cs->at("wjets_g");
     auto jets = df.Define(jetsOut, [jw](const ROOT::RVec<int> &indices,
                          const ROOT::RVec<float> &p, const ROOT::RVec<float> &e,
@@ -92,12 +93,12 @@ inline ROOT::RDF::RNode JetFactors(
     }, {collection, pt, eta, gen});
     auto withDY = jets.Define(dyOut, [dy](const ROOT::RVec<int> &indices, bool flag, float ll) {
         return EvaluateFactors<nominalOnly>([&](const std::string &key) {
-            return crown::evaluate(dy, {key, int(flag), int(indices.size()), double(ll)});
+            return crown::evaluate(dy, {key, int(flag), double(indices.size()), double(ll)});
         });
     }, {collection, vbf, ptll});
     return withDY.Define(wOut, [w](const ROOT::RVec<int> &indices) {
         return EvaluateFactors<nominalOnly>([&](const std::string &key) {
-            return crown::evaluate(w, {key, int(indices.size())});
+            return crown::evaluate(w, {key, double(indices.size())});
         });
     }, {collection});
 }

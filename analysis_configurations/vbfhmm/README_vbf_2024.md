@@ -44,7 +44,7 @@ For a replacement payload with the same correction schema and jet definition,
 run from the repository root with uproot, awkward, numpy and correctionlib installed.
 
 ```bash
-python scripts/recompute_perjetweights.py -i mc.root -o weights.root --json data/perjetweights/v2/hmm_perjet_2024_real_njet.json.gz
+python scripts/recompute_perjetweights.py -i mc.root -o weights.root --json data/perjetweights/v2/hmm_perjet_2024.json.gz
 ```
 
 For a shifted baseline collection add e.g. `--shift jerbarrelUp` and choose
@@ -74,6 +74,6 @@ and PDF members. Normalize the members as specified for that sample, histogram
 each one and call pdf_up_down with the appropriate prescription. Empty arrays
 indicate unavailable weights. Do not infer the set from the vector length.
 
-The 2024 real_njet payload changes only the njet input type in dy_g and
-wjets_g to real for correctionlib multibinning compatibility. Always pass the
-integer jet count exactly, with no offset. The original payload is retained.
+Both loaders read the original payload and convert only integer njet inputs
+in dy_g and wjets_g to real in memory for correctionlib 2.2.2 compatibility.
+The C++ loader caches the parsed correction set across jet variations.

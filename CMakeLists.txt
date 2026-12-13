@@ -261,7 +261,7 @@ else()
 endif()
 set(THREADS_PREFER_PTHREAD_FLAG ON)
 find_package(Threads)
-find_package(ZLIB)
+find_package(ZLIB REQUIRED)
 set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
 message(STATUS "Correctionlib library path: ${CORRECTION_LIB_PATH}")
 
@@ -383,7 +383,7 @@ foreach(FILENAME ${FILELIST})
     # Adds a pre-build event to the Target copying the correctionlib.so file into the /lib folder in the install directory
     target_include_directories(${TARGET_NAME} PRIVATE ${CMAKE_SOURCE_DIR} ${ROOT_INCLUDE_DIRS} $ORIGIN/lib/ lib/)
     ######target_link_libraries(${TARGET_NAME} ROOT::ROOTVecOps ROOT::ROOTDataFrame ROOT::RooFit ROOT::GenVector logging correctionlib nlohmann_json::nlohmann_json CROWNLIB)
-    target_link_libraries(${TARGET_NAME} ROOT::ROOTVecOps ROOT::ROOTDataFrame ROOT::RooFit ROOT::GenVector ROOT::RIO ${ROOT_LIBRARIES} logging correctionlib nlohmann_json::nlohmann_json CROWNLIB)
+    target_link_libraries(${TARGET_NAME} ROOT::ROOTVecOps ROOT::ROOTDataFrame ROOT::RooFit ROOT::GenVector ROOT::RIO ${ROOT_LIBRARIES} logging correctionlib nlohmann_json::nlohmann_json CROWNLIB ZLIB::ZLIB)
     add_custom_command(TARGET ${TARGET_NAME} PRE_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${CORRECTION_LIB_PATH}"
