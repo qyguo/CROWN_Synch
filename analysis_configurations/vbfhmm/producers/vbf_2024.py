@@ -67,13 +67,42 @@ def muon_sf(i, kind):
 MuonSF = ProducerGroup(name="MuonSplitSF", call=None, input=None, output=None,
     scopes=["vbfhmm"], subproducers=[muon_sf(i, k) for i in (1, 2) for k in ("id", "iso")])
 
-Baseline = Producer(name="BaselineVBF",
+# Keep the kinematic decision internal. The only public flag includes both vetoes.
+Dijet = Producer(name="LeadingPairKinematics", call=jets.LeadingDijetSelection.call,
+    input=jets.LeadingDijetSelection.input["vbfhmm"],
+    output=[q.vbf_leading_index_1, q.vbf_leading_index_2, q.mjj_leading,
+            q.deta_jj_leading, q.leading_dijet_kinematics], scopes=["vbfhmm"])
+
+Leading = Producer(name="LeadingVBF",
     call=("basefunctions::VBFWithVetoes({df}, {output}, {input}, "
           "{vetottH_max_nbjets_loose}, {vetottH_max_nbjets_medium})"),
-    input=[q.is_vbf_leading, q.nbjets_loose, q.nbjets_medium,
+    input=[q.leading_dijet_kinematics, q.nbjets_loose, q.nbjets_medium,
            q.nmuon_VHttH_extra, q.nelectron_VHttH_extra],
-    output=[q.is_vbf_baseline], scopes=["vbfhmm"])
+    output=[q.is_vbf_leading], scopes=["vbfhmm"])
 
 AnyVBF = Filter(name="AnyLeadingVBF",
     call='basefunctions::FilterFlagsAny({df}, "VBF baseline nominal or shifted", {input})',
-    input=[q.is_vbf_baseline], scopes=["vbfhmm"], subproducers=[])
+    input=[q.is_vbf_leading], scopes=["vbfhmm"], subproducers=[])
+
+TriggerApprox = Producer(name="IsoMu24Approx",
+    call="basefunctions::IsoMu24Approx({df}, {output}, {input}, {isomu24_plateau_pt})",
+    input=[q.mu1_fsr_kit_bsc_pt, q.mu2_fsr_kit_bsc_pt, q.mu1_IsoMu24_sf, q.mu2_IsoMu24_sf],
+    output=[q.IsoMu24_event_sf_approx], scopes=["vbfhmm"])
+
+Factors = [q.w_perjet, q.w_DY, q.w_wjets]
+Vectors = [q.w_perjet_variations, q.w_DY_variations, q.w_wjets_variations]
+WeightOutputs = [q.IsoMu24_event_sf_approx, *Factors]
+UnitWeights = [
+    Producer(name="Unit_" + out.name, call="basefunctions::DefineQuantity({df}, {output}, 1.0)",
+             input=[], output=[out], scopes=["vbfhmm"]) for out in WeightOutputs
+]
+JetFactors = Producer(name="IndependentJetFactors",
+    call='basefunctions::JetFactors({df}, {output}, {input}, "{perjet_weight_file}")',
+    input=[q.good_jet_collection, q.Jet_pt_corrected, n.Jet_eta, n.Jet_associatedGenJet,
+           q.is_vbf_leading, q.dimuon_fsr_kit_bsc_pt],
+    output=Vectors, scopes=["vbfhmm"])
+NominalFactors = [
+    Producer(name="Nominal_" + out.name, call="basefunctions::CollectionWeight({df}, {output}, {input})",
+             input=[vec], output=[out], scopes=["vbfhmm"])
+    for vec, out in zip(Vectors, Factors)
+]

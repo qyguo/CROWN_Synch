@@ -9,6 +9,10 @@ import uproot
 import correctionlib
 
 
+def branch(key, name):
+    return name if key == "nominal" else f"{name}__{key}"
+
+
 def calculate(data, cs, keys, suffix=""):
     indices = data["good_jet_collection" + suffix]
     counts = ak.to_numpy(ak.num(indices, axis=1))
@@ -21,23 +25,27 @@ def calculate(data, cs, keys, suffix=""):
     pt = jets("Jet_pt_corrected" + suffix).astype(float)
     eta = jets("Jet_eta").astype(float)
     matched = (jets("Jet_genJetIdx") >= 0).astype(np.int64)
-    dy = ak.to_numpy(data["is_dyjets"]).astype(bool)
-    w = ak.to_numpy(data["is_wjets"]).astype(bool)
-    if np.any(dy & w):
-        raise ValueError("An event cannot be both DY and W+jets")
     vbf = ak.to_numpy(data["is_vbf_leading" + suffix]).astype(np.int64)
+    # Older sync files have a dijet-only flag. Applying the same vetoes twice
+    # is harmless on new files, and keeps both file formats consistent.
+    if "nmuon_VHttH_extra" in data.fields:
+        vetoes = ((data["nbjets_loose" + suffix] < 2)
+                  & (data["nbjets_medium" + suffix] < 1)
+                  & (data["nmuon_VHttH_extra"] == 0)
+                  & (data["nelectron_VHttH_extra"] == 0))
+        vbf = vbf & ak.to_numpy(vetoes)
     ptll = ak.to_numpy(data["dimuon_fsr_kit_bsc_pt"]).astype(float)
-    result = np.ones((len(counts), len(keys)))
-    for column, key in enumerate(keys):
+    result = {}
+    for key in keys:
+        product = np.ones(len(counts))
         if len(pt):
             values = cs["jet_weight"].evaluate(key, matched, eta, pt)
-            result[:, column] = ak.to_numpy(ak.prod(ak.unflatten(values, counts), axis=1))
-        if dy.any():
-            result[dy, column] *= cs["dy_g"].evaluate(key, vbf[dy], counts[dy], ptll[dy])
-        if w.any():
-            result[w, column] *= cs["wjets_g"].evaluate(key, counts[w])
-    if not np.all(np.isfinite(result)):
-        raise ValueError('Nonfinite weight')
+            product = ak.to_numpy(ak.prod(ak.unflatten(values, counts), axis=1))
+        result[branch(key, "w_perjet")] = product
+        result[branch(key, "w_DY")] = cs["dy_g"].evaluate(key, vbf, counts, ptll)
+        result[branch(key, "w_wjets")] = cs["wjets_g"].evaluate(key, counts)
+    if any(not np.isfinite(values).all() for values in result.values()):
+        raise ValueError("Nonfinite weight")
     return result
 
 
@@ -60,21 +68,26 @@ def main():
     keys = [x['key'] for x in correction['data']['content']]
     cs = correctionlib.CorrectionSet.from_file(args.json)
     columns = ['run','lumi','event','good_jet_collection'+suffix,'Jet_pt_corrected'+suffix,'Jet_eta',
-               'Jet_genJetIdx','is_vbf_leading'+suffix,'dimuon_fsr_kit_bsc_pt','is_dyjets','is_wjets']
+               'Jet_genJetIdx','is_vbf_leading'+suffix,'dimuon_fsr_kit_bsc_pt']
     with uproot.open(args.input) as source:
-        missing = set(columns) - set(source[args.tree].keys())
+        available = set(source[args.tree].keys())
+        vetoes = ["nbjets_loose" + suffix, "nbjets_medium" + suffix,
+                  "nmuon_VHttH_extra", "nelectron_VHttH_extra"]
+        if available.intersection(vetoes):
+            columns.extend(vetoes)
+        missing = set(columns) - available
         if missing:
             p.error(f"Missing MC branches: {sorted(missing)}")
     with uproot.recreate(args.output) as output:
         output["perjet_shift"] = suffix or "nominal"
         output['perjet_variation_order'] = json.dumps(keys)
         tree = output.mktree('perjetweights', {'run':'uint64','lumi':'uint64','event':'uint64',
-                **{f'perjet_{key}':'float64' for key in keys}})
+                **{branch(key, name):'float64' for key in keys for name in ('w_perjet','w_DY','w_wjets')}})
         for data in uproot.iterate(f'{args.input}:{args.tree}', expressions=columns,
                                   library='ak', step_size='25 MB'):
             weights = calculate(data, cs, keys, suffix)
             result = {name: np.asarray(data[name], dtype=np.uint64) for name in ('run','lumi','event')}
-            result.update({f'perjet_{key}': weights[:,j] for j,key in enumerate(keys)})
+            result.update(weights)
             tree.extend(result)
 
 

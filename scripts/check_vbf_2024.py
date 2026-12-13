@@ -29,7 +29,11 @@ def check(directory, config, sample):
     assert {"mu1_rawpT", "mu2_raw_mass", "dimuon_fsr_kit_bsc_mass",
             "nmuon_VHttH_extra", "nelectron_VHttH_extra"} <= columns
     assert ("mu1_bsc_pt" in columns) == (not baseline)
-    assert ("perjet_weight_v2" in columns) == (baseline and mc)
+    factors = ("w_perjet", "w_DY", "w_wjets")
+    assert {"IsoMu24_event_sf_approx", *factors} <= columns
+    assert not {"perjet_weight_v2", "perjet_weights_v2", "is_dyjets", "is_wjets"} & columns
+    assert ("basefunctions::IsoMu24Approx(" in code) == mc
+    assert "PerJetEventWeights(" not in code
     assert "is_vbf_anypair" not in columns and "is_vbf_maxmjj" not in columns
     assert "FilterFlagLepChargeSum" not in code
     assert "CandidateJetMask(" in code and "Electron_mvaNoIso_WP90" in code
@@ -42,26 +46,26 @@ def check(directory, config, sample):
     assert "HighestPtOSPair(" in code
     assert {"mu1_fromH_ptErr", "mu2_fromH_ptErr"} <= columns
     if mc:
-        assert {"is_dyjets", "is_wjets", "Jet_eta", "Jet_pt_corrected",
+        assert {"Jet_eta", "Jet_pt_corrected",
                 "good_jet_collection", "dimuon_fsr_kit_bsc_pt"} <= columns
     flags = {c for c in columns if c.startswith("is_vbf_leading")}
     filters = [line for line in code.splitlines() if "FilterFlagsAny(" in line]
     assert len(flags) == (35 if baseline and mc else 1)
     assert len(filters) == int(baseline)
-    accepted = {c for c in columns if c.startswith("is_vbf_baseline")}
-    if not baseline:
-        assert not accepted
+    assert not any(c.startswith("is_vbf_baseline") for c in columns)
     if baseline:
-        assert accepted == {x.replace("leading", "baseline") for x in flags}
-        assert set(re.findall(r'"(is_vbf_baseline[^"]*)"', filters[0])) == accepted
-        for flag in flags:
-            suffix = flag[len("is_vbf_leading"):]
-            assert (f'"is_vbf_baseline{suffix}", "{flag}", "nbjets_loose{suffix}", '
-                    f'"nbjets_medium{suffix}", "nmuon_VHttH_extra", "nelectron_VHttH_extra", 1, 0)') in code
-            for name in ("njets", "mjj_leading", "nbjets_medium", "good_jet_collection"):
-                assert name + suffix in columns
-            if mc:
-                assert "perjet_weight_v2" + suffix in columns
+        assert set(re.findall(r'"(is_vbf_leading[^"]*)"', filters[0])) == flags
+    for flag in flags:
+        suffix = flag[len("is_vbf_leading"):]
+        assert (f'"{flag}", "leading_dijet_kinematics{suffix}", "nbjets_loose{suffix}", '
+                f'"nbjets_medium{suffix}", "nmuon_VHttH_extra", "nelectron_VHttH_extra", 1, 0)') in code
+        for name in ("njets", "mjj_leading", "nbjets_medium", "good_jet_collection"):
+            assert name + suffix in columns
+        if mc:
+            assert (f'"good_jet_collection{suffix}", "Jet_pt_corrected{suffix}", "Jet_eta", '
+                    f'"Jet_genJetIdx", "{flag}", "dimuon_fsr_kit_bsc_pt"') in code
+            for name in factors:
+                assert {name + suffix, name + "_variations" + suffix} <= columns
     print(config, sample, "OK")
 
 

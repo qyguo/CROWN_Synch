@@ -1,6 +1,6 @@
 # Shared 2024 selection for inclusive sync and VBF SRSB.
 from __future__ import annotations  # needed for type annotations in > python 3.7
-from .producers import perjetweights, vbf_2024 as sel
+from .producers import vbf_2024 as sel
 from .producers import lepton_v7
 from .producers import muons_v6
 from .producers import muon_stages
@@ -1170,7 +1170,7 @@ def build_config(
             event.DiMuonMassFromZVeto,# has dimuon from Z return mask equal to 0, otherwise return 1
             ##event.VetoVHElectron,
             ##event.VetoVHMuon,
-            jets.LeadingDijetSelection,
+            sel.Dijet,
             # jets.MaxMjjDijetSelection,
             # jets.PassingDijetSelection,
             ## VBF selection
@@ -1241,7 +1241,8 @@ def build_config(
 #
             muon_stages.StageKinematics,
             muons_v6.VHttHExtra,
-            *([sel.Baseline, sel.AnyVBF] if baseline else []),
+            sel.Leading,
+            *([sel.AnyVBF] if baseline else []),
             muons_v6.NewIso1,
             muons_v6.NewIso2,
             muons.Muon_index_1,
@@ -1348,7 +1349,6 @@ def build_config(
             q.mjj_leading,
             q.deta_jj_leading,
             q.is_vbf_leading,
-            *([q.is_vbf_baseline] if baseline else []),
             # q.vbf_maxmjj_index_1,
             # q.vbf_maxmjj_index_2,
             # q.mjj_max,
@@ -1537,15 +1537,18 @@ def build_config(
             q.ptErr_kit_bsc_1,
             q.ptErr_kit_bsc_2,
         ])
-    if sample != "data":
-        configuration.add_outputs("vbfhmm", [nanoAOD.Jet_associatedGenJet,
-            q.dimuon_fsr_kit_bsc_pt, q.is_dyjets, q.is_wjets])
-        if baseline:
-            configuration.add_config_parameters("vbfhmm", {
-                "perjet_weight_file": f"data/perjetweights/v2/hmm_perjet_{era}.json.gz",
-            })
-            configuration.add_producers("vbfhmm", [perjetweights.Weights, perjetweights.Nominal])
-            configuration.add_outputs("vbfhmm", [q.perjet_weights_v2, q.perjet_weight_v2])
+    configuration.add_outputs("vbfhmm", sel.WeightOutputs)
+    if sample == "data":
+        configuration.add_producers("vbfhmm", sel.UnitWeights)
+    else:
+        configuration.add_config_parameters("vbfhmm", {
+            "perjet_weight_file": f"data/perjetweights/v2/hmm_perjet_{era}.json.gz",
+            "isomu24_plateau_pt": 26.0,
+        })
+        configuration.add_producers("vbfhmm", [
+            sel.TriggerApprox, sel.JetFactors, *sel.NominalFactors])
+        configuration.add_outputs("vbfhmm", [
+            nanoAOD.Jet_associatedGenJet, q.dimuon_fsr_kit_bsc_pt, *sel.Vectors])
 
     # Pileup uncertainties: produce and store variations only for MC.
     if sample != "data":
