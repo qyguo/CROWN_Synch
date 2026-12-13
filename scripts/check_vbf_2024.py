@@ -39,14 +39,25 @@ def check(directory, config, sample):
         assert {"LHE_pdf_weights", "LHE_scale_weights", "Jet_genJetIdx"} <= columns
         assert code.count("basefunctions::MuonSplitSF(") == (12 if baseline else 4)
         assert '"all", true)' in code
+    assert "HighestPtOSPair(" in code
+    assert {"mu1_fromH_ptErr", "mu2_fromH_ptErr"} <= columns
+    if mc:
+        assert {"is_dyjets", "is_wjets", "Jet_eta", "Jet_pt_corrected",
+                "good_jet_collection", "dimuon_fsr_kit_bsc_pt"} <= columns
     flags = {c for c in columns if c.startswith("is_vbf_leading")}
     filters = [line for line in code.splitlines() if "FilterFlagsAny(" in line]
     assert len(flags) == (35 if baseline and mc else 1)
     assert len(filters) == int(baseline)
+    accepted = {c for c in columns if c.startswith("is_vbf_baseline")}
+    if not baseline:
+        assert not accepted
     if baseline:
-        assert set(re.findall(r'"(is_vbf_leading[^"]*)"', filters[0])) == flags
+        assert accepted == {x.replace("leading", "baseline") for x in flags}
+        assert set(re.findall(r'"(is_vbf_baseline[^"]*)"', filters[0])) == accepted
         for flag in flags:
             suffix = flag[len("is_vbf_leading"):]
+            assert (f'"is_vbf_baseline{suffix}", "{flag}", "nbjets_loose{suffix}", '
+                    f'"nbjets_medium{suffix}", "nmuon_VHttH_extra", "nelectron_VHttH_extra", 1, 0)') in code
             for name in ("njets", "mjj_leading", "nbjets_medium", "good_jet_collection"):
                 assert name + suffix in columns
             if mc:

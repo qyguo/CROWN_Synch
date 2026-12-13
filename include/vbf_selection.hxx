@@ -1,10 +1,48 @@
 #pragma once
 #include "ROOT/RDataFrame.hxx"
+#include <Math/Vector4D.h>
 #include "correction.h"
 #include <cmath>
 #include <stdexcept>
 
 namespace basefunctions {
+// Select the OS pair with the largest scalar pT sum before applying the
+// mass window. The leading positive and negative muons maximize that sum.
+inline ROOT::RDF::RNode HighestPtOSPair(
+    ROOT::RDF::RNode df, const std::string &out, const std::string &pt,
+    const std::string &eta, const std::string &phi, const std::string &mass,
+    const std::string &charge, const std::string &indices, double low, double high) {
+    return df.Define(out, [low, high](const ROOT::RVec<float> &p, const ROOT::RVec<float> &e,
+                       const ROOT::RVec<float> &f, const ROOT::RVec<float> &m,
+                       const ROOT::RVec<int> &q, const ROOT::RVec<int> &good) {
+        int pos = -1, neg = -1;
+        for (int i : good) {
+            if (q.at(i) == 1 && (pos < 0 || p.at(i) > p.at(pos))) pos = i;
+            if (q.at(i) == -1 && (neg < 0 || p.at(i) > p.at(neg))) neg = i;
+        }
+        ROOT::RVec<int> pair{-1, -1};
+        if (pos < 0 || neg < 0) return pair;
+        auto p4 = [&](int i) {
+            return ROOT::Math::PtEtaPhiMVector(p.at(i), e.at(i), f.at(i), m.at(i));
+        };
+        const double mm = (p4(pos) + p4(neg)).M();
+        if (mm >= low && mm <= high) {
+            pair = {pos, neg};
+            if (p.at(neg) > p.at(pos)) std::swap(pair[0], pair[1]);
+        }
+        return pair;
+    }, {pt, eta, phi, mass, charge, indices});
+}
+
+inline ROOT::RDF::RNode VBFWithVetoes(
+    ROOT::RDF::RNode df, const std::string &out, const std::string &leading,
+    const std::string &loose, const std::string &medium, const std::string &extraMu,
+    const std::string &extraEle, int maxLoose, int maxMedium) {
+    return df.Define(out, [=](bool pass, int nl, int nm, int mu, int ele) {
+        return pass && nl <= maxLoose && nm <= maxMedium && mu == 0 && ele == 0;
+    }, {leading, loose, medium, extraMu, extraEle});
+}
+
 inline ROOT::RDF::RNode CandidateJetMask(
     ROOT::RDF::RNode df, const std::string &out, const std::string &jetEta,
     const std::string &jetPhi, const std::string &muEta, const std::string &muPhi,

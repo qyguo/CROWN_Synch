@@ -14,7 +14,10 @@ def global_step(name, source):
 GoodMask = Producer(name="SelectedMuons", call="physicsobject::CombineMasks({df}, {output}, {input})",
                     input=[q.base_muons_mask], output=[q.good_muons_mask], scopes=["global"])
 Ordered = global_step("OrderedMuons", muons.MuonCollection)
-Pair = global_step("SelectedDimuon", event.Mask_DiMuonPair_BSC)
+Pair = Producer(name="SelectedDimuon",
+    call="basefunctions::HighestPtOSPair({df}, {output}, {input}, {dimuon_mass_low}, {dimuon_mass_high})",
+    input=event.Mask_DiMuonPair_BSC.input["vbfhmm"],
+    output=[q.dimuon_HiggsCand_collection], scopes=["global"])
 Overlap = Producer(
     name="CleanHiggsMuonJets",
     call="basefunctions::CandidateJetMask({df}, {output}, {input}, {deltaR_jet_veto})",
@@ -64,6 +67,13 @@ def muon_sf(i, kind):
 MuonSF = ProducerGroup(name="MuonSplitSF", call=None, input=None, output=None,
     scopes=["vbfhmm"], subproducers=[muon_sf(i, k) for i in (1, 2) for k in ("id", "iso")])
 
+Baseline = Producer(name="BaselineVBF",
+    call=("basefunctions::VBFWithVetoes({df}, {output}, {input}, "
+          "{vetottH_max_nbjets_loose}, {vetottH_max_nbjets_medium})"),
+    input=[q.is_vbf_leading, q.nbjets_loose, q.nbjets_medium,
+           q.nmuon_VHttH_extra, q.nelectron_VHttH_extra],
+    output=[q.is_vbf_baseline], scopes=["vbfhmm"])
+
 AnyVBF = Filter(name="AnyLeadingVBF",
-    call='basefunctions::FilterFlagsAny({df}, "VBF leading nominal or shifted", {input})',
-    input=[q.is_vbf_leading], scopes=["vbfhmm"], subproducers=[])
+    call='basefunctions::FilterFlagsAny({df}, "VBF baseline nominal or shifted", {input})',
+    input=[q.is_vbf_baseline], scopes=["vbfhmm"], subproducers=[])

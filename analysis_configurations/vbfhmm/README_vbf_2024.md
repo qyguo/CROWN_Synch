@@ -2,8 +2,10 @@
 
 Use separate build directories and the vbfhmm scope. Both configurations use
 the same selected OS pair for jet cleaning and dimuon observables. The sum of
-all good-muon charges is diagnostic only. Trigger, additional-lepton and b-tag
-veto decisions remain downstream.
+all good-muon charges is diagnostic only. Choose the highest scalar pT sum opposite-sign
+pair before testing the mass window. No other pair is tried after a mass failure.
+Trigger selection remains downstream. Only baseline requires zero additional
+VHttH muons and electrons, fewer than two loose b jets and zero medium b jets.
 
 | CONFIG | Inclusive mass window (GeV) | Jet acceptance |
 |---|---|---|
@@ -16,12 +18,32 @@ payloads, including the regrouped JES sources and muon nominal/systup/systdown.
 
 ## Building templates
 
-For each JES/JER histogram use that variation's is_vbf_leading, b counts,
-jet kinematics and perjet_weight_v2. Apply nominal is_vbf_leading for the
-central template. Do not count every retained entry as nominal. The six JER
-regions use pre-smear corrected pT and absolute eta boundaries 1.93, 2.5, 3.0
-and a 50 GeV split in the last two regions. The 2024 horn veto precedes JER,
-so the endcap2lowpt variation has no surviving jets.
+Use is_vbf_baseline for the nominal template. For each JES/JER template use
+is_vbf_baseline__SHIFT, jet kinematics and perjet_weight_v2 from that same
+variation. AnyFilter accepts the union of those complete selections.
+is_vbf_leading remains the pure kinematic classification used by dy_g.
+JER uses pre-smear corrected pT and absolute eta boundaries 1.3, 2.5, 3.139.
+The last two regions split at pT > 50 (high) versus <= 50 (low).
+The 2024 horn veto stops at |eta| = 3.0, so the endcap2lowpt region can contribute.
+
+## Recomputing per-jet weights
+
+Both configurations save the MC inputs. The sample type supplied during
+generation sets is_dyjets and is_wjets. Use the correct executable for each sample.
+For a replacement payload with the same correction schema and jet definition,
+run from the repository root with uproot, awkward, numpy and correctionlib installed.
+
+```bash
+python scripts/recompute_perjetweights.py -i mc.root -o weights.root --json data/perjetweights/v2/hmm_perjet_2024.json.gz
+```
+
+For a shifted baseline collection add e.g. `--shift jerbarrelUp` and choose
+a separate output. The perjetweights friend contains run/lumi/event and
+perjet_<key> with the original entry order. Use the input tree's
+good_jet_collection to index Jet_pt_corrected, Jet_eta and Jet_genJetIdx.
+The DY inputs also include dimuon_fsr_kit_bsc_pt and is_vbf_leading.
+The number of selected indices gives njet. Reweighting cannot recover events
+discarded by the original selection.
 
 Multiply the MC base weight once by perjet_weight_v2. Its DY or W term
 is already included. For perjet nuisance templates replace that scalar with

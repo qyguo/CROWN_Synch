@@ -1019,7 +1019,7 @@ def build_config(
 
     # veto ttH
     configuration.add_config_parameters(
-        "global",
+        ["global", "vbfhmm"],
         {
             "vetottH_max_nbjets_loose" : 1,
             "vetottH_max_nbjets_medium" : 0,
@@ -1171,7 +1171,6 @@ def build_config(
             ##event.VetoVHElectron,
             ##event.VetoVHMuon,
             jets.LeadingDijetSelection,
-            *([sel.AnyVBF] if baseline else []),
             # jets.MaxMjjDijetSelection,
             # jets.PassingDijetSelection,
             ## VBF selection
@@ -1242,6 +1241,7 @@ def build_config(
 #
             muon_stages.StageKinematics,
             muons_v6.VHttHExtra,
+            *([sel.Baseline, sel.AnyVBF] if baseline else []),
             muons_v6.NewIso1,
             muons_v6.NewIso2,
             muons.Muon_index_1,
@@ -1348,6 +1348,7 @@ def build_config(
             q.mjj_leading,
             q.deta_jj_leading,
             q.is_vbf_leading,
+            *([q.is_vbf_baseline] if baseline else []),
             # q.vbf_maxmjj_index_1,
             # q.vbf_maxmjj_index_2,
             # q.mjj_max,
