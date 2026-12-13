@@ -1,0 +1,61 @@
+"""Check the generated 2024 sync and VBF C++ without running over NanoAOD."""
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+root = Path(__file__).resolve().parents[1]
+
+
+def check(directory, config, sample):
+    baseline = config.endswith("baseline_vbf_srsb")
+    mc = sample != "data"
+    output = directory / config / sample
+    output.mkdir(parents=True)
+    command = [
+        sys.executable, "generate.py", "--template", "code_generation/analysis_template.cxx",
+        "--subset-template", "code_generation/subset_template.cxx", "--output", str(output),
+        "--analysis", "vbfhmm", "--config", config, "--scopes", "vbfhmm", "--shifts", "all",
+        "--sample", sample, "--era", "2024", "--threads", "1", "--debug", "false",
+        "--friends", "false", "--quantities-map", "none",
+    ]
+    proc = subprocess.run(command, cwd=root, capture_output=True, text=True)
+    if proc.returncode:
+        raise RuntimeError(proc.stdout + proc.stderr)
+    code = "\n".join(f.read_text() for f in output.rglob("*.cxx"))
+    snapshot, = [line for line in code.splitlines() if 'Snapshot("ntuple"' in line]
+    columns = set(re.findall(r'"([^"]+)"', snapshot))
+    assert {"mu1_rawpT", "mu2_raw_mass", "dimuon_fsr_kit_bsc_mass",
+            "nmuon_VHttH_extra", "nelectron_VHttH_extra"} <= columns
+    assert ("mu1_bsc_pt" in columns) == (not baseline)
+    assert ("perjet_weight_v2" in columns) == (baseline and mc)
+    assert "is_vbf_anypair" not in columns and "is_vbf_maxmjj" not in columns
+    assert "FilterFlagLepChargeSum" not in code
+    assert "CandidateJetMask(" in code and "Electron_mvaNoIso_WP90" in code
+    window = "110.0, 150.0" if baseline else "50.0, 200.0"
+    assert f'"good_muon_collection", {window})' in code
+    if mc:
+        assert {"LHE_pdf_weights", "LHE_scale_weights", "Jet_genJetIdx"} <= columns
+        assert code.count("basefunctions::MuonSplitSF(") == (12 if baseline else 4)
+        assert '"all", true)' in code
+    flags = {c for c in columns if c.startswith("is_vbf_leading")}
+    filters = [line for line in code.splitlines() if "FilterFlagsAny(" in line]
+    assert len(flags) == (35 if baseline and mc else 1)
+    assert len(filters) == int(baseline)
+    if baseline:
+        assert set(re.findall(r'"(is_vbf_leading[^"]*)"', filters[0])) == flags
+        for flag in flags:
+            suffix = flag[len("is_vbf_leading"):]
+            for name in ("njets", "mjj_leading", "nbjets_medium", "good_jet_collection"):
+                assert name + suffix in columns
+            if mc:
+                assert "perjet_weight_v2" + suffix in columns
+    print(config, sample, "OK")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp:
+        for config in ("SRSB_sync_v8", "baseline_vbf_srsb"):
+            for sample in ("data", "dyjets", "wjets", "vbfhmm"):
+                check(Path(tmp), "vbfhmm_config_run3_" + config, sample)

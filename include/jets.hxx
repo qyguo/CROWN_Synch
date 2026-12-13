@@ -204,7 +204,9 @@ JetPtCorrection_2022_v15_v3(ROOT::RDF::RNode df, const std::string &corrected_je
                          const std::string &jet_veto_map, const std::string &jet_veto_tag,
                          const bool &jet_horn_veto, const float &jet_horn_eta_min,
                          const float &jet_horn_eta_max, const float &jet_horn_veto_max_pt,
-                         const bool &jet_horn_jer_genmatch_only);
+                         const bool &jet_horn_jer_genmatch_only,
+                         const std::string &jer_region = "all",
+                         bool jet_only_veto = false);
 ROOT::RDF::RNode
 JetPtCorrection_2022_GenMatch(ROOT::RDF::RNode df, const std::string &corrected_jet_pt,
                 const std::string &jet_pt, const std::string &jet_eta,

@@ -1,0 +1,69 @@
+"""Shared 2024 sync and SRSB selection."""
+from code_generation.producer import Filter, Producer, ProducerGroup
+from ..quantities import nanoAOD as n, output as q
+from . import electrons, event, jets, lepton_v7, muons
+
+
+def global_step(name, source):
+    return Producer(name=name, call=source.call, input=list(source.input["vbfhmm"]),
+                    output=source.output, scopes=["global"])
+
+
+# BaseMuonsV6 already applies the complete good-muon selection. Build one pair
+# globally so jet cleaning and all candidate observables use identical indices.
+GoodMask = Producer(name="SelectedMuons", call="physicsobject::CombineMasks({df}, {output}, {input})",
+                    input=[q.base_muons_mask], output=[q.good_muons_mask], scopes=["global"])
+Ordered = global_step("OrderedMuons", muons.MuonCollection)
+Pair = global_step("SelectedDimuon", event.Mask_DiMuonPair_BSC)
+Overlap = Producer(
+    name="CleanHiggsMuonJets",
+    call="basefunctions::CandidateJetMask({df}, {output}, {input}, {deltaR_jet_veto})",
+    input=[n.Jet_eta, n.Jet_phi, q.Muon_eta_corrected, q.Muon_phi_corrected,
+           q.dimuon_HiggsCand_collection],
+    output=[q.jet_overlap_veto_mask], scopes=["global"],
+)
+
+# The per-jet calibration is defined for strictly >25 GeV.
+JetPt = Producer(name="SelectedJetPt",
+    call="basefunctions::AnalysisJetPt({df}, {output}, {input}, {min_jet_pt}, {strict_jet_pt})",
+    input=[q.Jet_pt_corrected], output=[], scopes=["global"])
+GoodJets = ProducerGroup(
+    name="CandidateCleanedJets", call=jets.GoodJets.call, input=[],
+    output=[q.good_jets_mask], scopes=["global"],
+    subproducers=[JetPt, Producer(name="SelectedJetEta", call=jets.JetEtaCut.call,
+        input=[n.Jet_eta], output=[], scopes=["global"]), jets.JetIDCut_v15, Overlap],
+)
+_source = jets.JetPtCorrection_2022_v15_v3
+JetPtMC = Producer(name="JetPtMC2024",
+    call=_source.call[:-1] + ', "{jer_region_tag}", true)',
+    input=_source.input["global"], output=[q.Jet_pt_corrected], scopes=["global"])
+
+ElectronMask = ProducerGroup(
+    name="AdditionalElectronMask", call=lepton_v7.ElectronMask.call, input=[],
+    output=[q.electron_VHttH_mask], scopes=["global"],
+    subproducers=[
+        Producer(name="ExtraElectron"+step.name, call=step.call,
+                 input=step.input["global"], output=[], scopes=["global"])
+        for step in (lepton_v7.ElectronKinematicMask, lepton_v7.ElectronGapMask,
+                     electrons.ElectronIDCut)
+    ],
+)
+
+
+def muon_sf(i, kind):
+    return Producer(
+        name=f"Muon{i}{kind}SplitSF",
+        call=('basefunctions::MuonSplitSF({df}, {output}, {input}, "{muon_sf_file}", '
+              '"{low_KIND_sf}", "{high_KIND_sf}", {muon_split}, "{muon_sf_varation}")'
+              ).replace("KIND", kind),
+        input=[getattr(q, f"mu{i}_fsr_kit_bsc_pt"), getattr(q, f"mu{i}_fsr_kit_bsc_eta")],
+        output=[getattr(q, f"{kind}_wgt_mu_{i}")], scopes=["vbfhmm"],
+    )
+
+
+MuonSF = ProducerGroup(name="MuonSplitSF", call=None, input=None, output=None,
+    scopes=["vbfhmm"], subproducers=[muon_sf(i, k) for i in (1, 2) for k in ("id", "iso")])
+
+AnyVBF = Filter(name="AnyLeadingVBF",
+    call='basefunctions::FilterFlagsAny({df}, "VBF leading nominal or shifted", {input})',
+    input=[q.is_vbf_leading], scopes=["vbfhmm"], subproducers=[])

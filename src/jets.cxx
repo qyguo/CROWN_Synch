@@ -1,3 +1,4 @@
+#include "../include/jer_regions.hxx"
 #ifndef GUARDJETS_H
 #define GUARDJETS_H
 
@@ -451,7 +452,7 @@ ROOT::RDF::RNode JetIdTightLepVeto_Cut_v15(ROOT::RDF::RNode df,
                     Jet_passJetIdTight = (Jet_neHEF[i] < 0.90) && (Jet_neEmEF[i] < 0.99);
                 else if (absEta > 2.7 && absEta <= 3.0)
                     Jet_passJetIdTight = (Jet_neHEF[i] < 0.99);
-                else if (absEta > 3.0)
+                else if (absEta > 3.0 && absEta <= 5.0)
                     Jet_passJetIdTight = (Jet_neMultiplicity[i] >= 2) && (Jet_neEmEF[i] < 0.4);
 
                 // 2) Compute Jet_passJetIdTightLepVeto
@@ -3190,7 +3191,9 @@ JetPtCorrection_2022_v15_v3(ROOT::RDF::RNode df, const std::string &corrected_je
                          const std::string &jet_veto_map, const std::string &jet_veto_tag,
                          const bool &jet_horn_veto, const float &jet_horn_eta_min,
                          const float &jet_horn_eta_max, const float &jet_horn_veto_max_pt,
-                         const bool &jet_horn_jer_genmatch_only) {
+                         const bool &jet_horn_jer_genmatch_only,
+                         const std::string &jer_region,
+                         bool jet_only_veto) {
   // ----------------------------------------------------------------------
   // Jet radius from algorithm
   // ----------------------------------------------------------------------
@@ -3308,30 +3311,34 @@ JetPtCorrection_2022_v15_v3(ROOT::RDF::RNode df, const std::string &corrected_je
           const ROOT::RVec<float> &rawFactor_values, const ROOT::RVec<UChar_t> &ID_values,
           const ROOT::RVec<float> &jet_neEmEF_values, const ROOT::RVec<float> &jet_chEmEF_values,
           const ROOT::RVec<float> &gen_pt_values, const ROOT::RVec<float> &gen_eta_values,
-          const ROOT::RVec<float> &gen_phi_values, const float &rho_value) -> ROOT::RVec<float> {
-        TRandom3 randm(12345);
+          const ROOT::RVec<float> &gen_phi_values, const float &rho_value,
+          ULong64_t event_number) -> ROOT::RVec<float> {
+        // Reuse the same random draws across nominal and shifted jets, not across events.
+        const auto seed = static_cast<UInt_t>(event_number ^ (event_number >> 32));
+        TRandom3 randm(jet_only_veto ? (seed ? seed : 1u) : 12345u);
 
         const float pt_veto = -999.0f;
         ROOT::RVec<float> pt_values_corrected;
         pt_values_corrected.reserve(pt_values.size());
 
         // --- veto decision
-        bool non_zero_veto = false;
+        ROOT::RVec<int> veto(pt_values.size(), 0);
         for (int i = 0; i < (int)pt_values.size(); i++) {
           float veto_val = 0.0f;
           if (pt_values.at(i) > 15.f && ID_values.at(i) >= 6 &&
               ((jet_neEmEF_values.at(i) + jet_chEmEF_values.at(i)) < 0.9f)) {
             veto_val = jet_veto_SF(eta_values.at(i), phi_values.at(i));
           }
-          if (veto_val != 0.0f) { non_zero_veto = true; break; }
-        }
-        if (non_zero_veto) {
-          for (int i = 0; i < (int)pt_values.size(); i++) pt_values_corrected.push_back(pt_veto);
-          return pt_values_corrected;
+          if (veto_val == 0.f) continue;
+          if (!jet_only_veto) return ROOT::RVec<float>(pt_values.size(), pt_veto);
+          veto[i] = 1;
         }
 
-        // --- jet loop
         for (int i = 0; i < (int)pt_values.size(); i++) {
+          if (veto[i]) {
+            pt_values_corrected.push_back(pt_veto);
+            continue;
+          }
           float corr_pt = pt_values.at(i);
 
           // ----------------------------------------------------------
@@ -3382,7 +3389,9 @@ JetPtCorrection_2022_v15_v3(ROOT::RDF::RNode df, const std::string &corrected_je
           float resoSF = JetEnergyResolutionSF(
               eta_values.at(i),
               pt_values_corrected.at(i),
-              jer_shift
+              (jer_region == "all" ||
+               ::jet::jerRegion(eta_values.at(i), pt_values_corrected.at(i)) == jer_region)
+                  ? jer_shift : "nom"
           );
 
           ROOT::Math::RhoEtaPhiVectorF jet(pt_values_corrected.at(i), eta_values.at(i), phi_values.at(i));
@@ -3460,7 +3469,7 @@ JetPtCorrection_2022_v15_v3(ROOT::RDF::RNode df, const std::string &corrected_je
 
   auto df1 = df.Define(corrected_jet_pt, JetEnergyCorrectionLambda,
                        {jet_pt, jet_eta, jet_phi, jet_area, jet_rawFactor, jet_ID,
-                        jet_neEmEF, jet_chEmEF, gen_jet_pt, gen_jet_eta, gen_jet_phi, rho});
+                        jet_neEmEF, jet_chEmEF, gen_jet_pt, gen_jet_eta, gen_jet_phi, rho, "event"});
   return df1;
 }
 

@@ -11,6 +11,7 @@
 #include <nlohmann/json.hpp>
 #include <cmath>
 #include "perjetweights.hxx"
+#include "vbf_selection.hxx"
 #include <Math/Vector4D.h>
 
 enum Channel { MT = 0, ET = 1, TT = 2, EM = 3 };
