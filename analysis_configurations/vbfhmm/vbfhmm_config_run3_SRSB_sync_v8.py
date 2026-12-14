@@ -1586,11 +1586,11 @@ def build_config(
     # Preserve LHE members for bin-level PDF/scale prescriptions (MC only).
     if sample != "data":
         configuration.add_producers("vbfhmm", [
-            syst.StoreLHE_pdf, syst.StoreLHE_scale,
+            syst.StoreLHE_pdf, syst.StoreLHE_scale, syst.StorePS,
             syst.QCDScaleUpStored, syst.QCDScaleDownStored,
         ])
         configuration.add_outputs("vbfhmm", [
-            q.LHE_pdf_weights, q.LHE_scale_weights,
+            q.LHE_pdf_weights, q.LHE_scale_weights, q.PS_weights,
             q.qcd_unc_up, q.qcd_unc_down,
         ])
 

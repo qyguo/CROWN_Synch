@@ -649,6 +649,7 @@ mu2_IsoMu24_total = Quantity("mu2_IsoMu24_total")
 mu2_IsoMu24_pass = Quantity("mu2_IsoMu24_pass")
 
 LHE_pdf_weights = Quantity("LHE_pdf_weights")
+PS_weights = Quantity("PS_weights")
 LHE_scale_weights = Quantity("LHE_scale_weights")
 
 vbf_anypair_index_1 = Quantity("vbf_anypair_index_1")

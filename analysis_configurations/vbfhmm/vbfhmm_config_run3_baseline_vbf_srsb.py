@@ -16,10 +16,12 @@ def build_config(era, sample, scopes, shifts, available_sample_types, available_
         "jet1_rawpT", "jet2_rawpT", "jet1_rawMass", "jet2_rawMass",
         "vbf_leading_index_1", "vbf_leading_index_2",
         "jet1_puIdDisc", "jet2_puIdDisc", "dijet_eta", "n_jets_matched_genjet",
+        "nbjets_loose", "nbjets_medium",
     }
     for scope, outputs in config.outputs.items():
         config.outputs[scope] = {
             Quantity(q.name) if q.name in nominal_only else q for q in outputs
+            if q.name != "mjj_leading"
         }
     config.snapshot_lzma_level = 6
     return config

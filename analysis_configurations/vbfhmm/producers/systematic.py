@@ -57,5 +57,10 @@ StoreLHE_scale = Producer(
     call='basefunctions::StoreTheoryWeights({df}, {output}, "LHEScaleWeight")',
     input=[], output=[q.LHE_scale_weights], scopes=["vbfhmm"],
 )
+StorePS = Producer(
+    name="StorePS",
+    call='basefunctions::StoreTheoryWeights({df}, {output}, "PSWeight")',
+    input=[], output=[q.PS_weights], scopes=["vbfhmm"],
+)
 QCDScaleUpStored = Producer(name="QCDScaleUpStored", call='reweighting::LHEscale({df}, {output}, {input}, "up")', input=[q.LHE_scale_weights], output=[q.qcd_unc_up], scopes=["vbfhmm"])
 QCDScaleDownStored = Producer(name="QCDScaleDownStored", call='reweighting::LHEscale({df}, {output}, {input}, "down")', input=[q.LHE_scale_weights], output=[q.qcd_unc_down], scopes=["vbfhmm"])

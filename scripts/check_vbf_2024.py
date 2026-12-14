@@ -43,6 +43,10 @@ def check(directory, config, sample):
     assert "CandidateJetMask(" in code and "Electron_mvaNoIso_WP90" in code
     window = "110.0, 150.0" if baseline else "50.0, 200.0"
     assert f'"good_muon_collection", {window})' in code
+    assert ("PS_weights" in columns) == mc
+    assert code.count('"PS_weights", "PSWeight"') == int(mc)
+    assert not any(c.startswith("PS_weights__") for c in columns)
+    assert ("mjj_leading" in columns) == (not baseline)
     if mc:
         assert {"LHE_pdf_weights", "LHE_scale_weights"} <= columns
         assert code.count("basefunctions::MuonSplitSF(") == (14 if baseline else 6)
@@ -53,11 +57,12 @@ def check(directory, config, sample):
     assert {"mu1_fromH_ptErr", "mu2_fromH_ptErr"} <= columns
     assert ("dfconfig.fCompressionAlgorithm = ROOT::kLZMA;" in code) == baseline
     if baseline:
+        assert not any(c.startswith("mjj_leading__") for c in columns)
         assert ("n_jets_matched_genjet" in columns) == mc
         assert not any(c.startswith("n_jets_matched_genjet__") for c in columns)
         for branch in ("jet1_rawpT", "jet2_rawpT", "jet1_rawMass", "jet2_rawMass",
                        "vbf_leading_index_1", "vbf_leading_index_2",
-                       "jet1_puIdDisc", "jet2_puIdDisc", "dijet_eta"):
+                       "jet1_puIdDisc", "jet2_puIdDisc", "dijet_eta", "nbjets_loose", "nbjets_medium"):
             assert branch in columns
             assert not any(c.startswith(branch + "__") for c in columns)
         assert {"good_jet_pt", "good_jet_eta"} <= columns
@@ -79,7 +84,7 @@ def check(directory, config, sample):
         suffix = flag[len("is_vbf_leading"):]
         assert (f'"{flag}", "leading_dijet_kinematics{suffix}", "nbjets_loose{suffix}", '
                 f'"nbjets_medium{suffix}", "nmuon_VHttH_extra", "nelectron_VHttH_extra", 1, 0)') in code
-        for name in ("njets", "mjj_leading", "nbjets_medium"):
+        for name in ("njets", "dijet_mass", "jet1_pt", "jet2_pt"):
             assert name + suffix in columns
         if mc:
             assert (f'"good_jet_collection{suffix}", "Jet_pt_corrected{suffix}", "Jet_eta", '
