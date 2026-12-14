@@ -202,6 +202,11 @@ def skim(args):
 
 
 if __name__ == "__main__":
+    import sys
+    if sys.argv[1:2] == ["pdfx"]:
+        from pdfx import main
+        main(sys.argv[2:])
+        sys.exit(0)
     p = argparse.ArgumentParser()
     p.add_argument("-i","--input", required=True)
     p.add_argument("-o","--output", required=True)
