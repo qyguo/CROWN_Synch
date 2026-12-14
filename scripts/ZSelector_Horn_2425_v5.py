@@ -333,6 +333,13 @@ def select(data):
 	##data['diMufsr_rc_BSC_phi']  = (diMuonfsr_rc_BSC).phi
 	##data['diMufsr_rc_BSC_mass'] = (diMuonfsr_rc_BSC).mass
 
+	diMuon_BSC = Mu1_BSC + Mu2_BSC
+	data['diMu_BSC_pt']   = (diMuon_BSC).pt
+	data['diMu_BSC_eta']  = (diMuon_BSC).eta
+	data['diMu_BSC_phi']  = (diMuon_BSC).phi
+	data['diMu_BSC_mass'] = (diMuon_BSC).mass
+
+
 	muonfsr1_BSC = fsrPhoton1 + Mu1_BSC
 	muonfsr2_BSC = fsrPhoton2 + Mu2_BSC
 	diMuonfsr_BSC = muonfsr1_BSC + muonfsr2_BSC
@@ -380,7 +387,7 @@ def select(data):
 
 	data['phi_CS'], data['cos_theta_CS'] = calc_collins_soper_angles(Mu1_kit_BSC, Mu2_kit_BSC)
 	data['pTMu1oMmm'] = (Mu1_kit_BSC).pt/(diMuonfsr_kit_BSC).mass
-	data['pTMu2oMmm'] = (Mu1_kit_BSC).pt/(diMuonfsr_kit_BSC).mass
+	data['pTMu2oMmm'] = (Mu2_kit_BSC).pt/(diMuonfsr_kit_BSC).mass
 	data['min_delta_phi_dimu_jets'] = min_delta_phi(Mu1_kit_BSC, Mu2_kit_BSC, jet1, jet2)
 	data['1oDiMuResolution'] = 1/data["diMu-mass_resolution"]
 	data['1oDiMuResolution_BSC'] = 1/data["diMu-mass_resolution_BSC"]
