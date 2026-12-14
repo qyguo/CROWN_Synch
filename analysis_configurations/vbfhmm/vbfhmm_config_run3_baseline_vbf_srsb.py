@@ -15,7 +15,7 @@ def build_config(era, sample, scopes, shifts, available_sample_types, available_
     nominal_only = {
         "jet1_rawpT", "jet2_rawpT", "jet1_rawMass", "jet2_rawMass",
         "vbf_leading_index_1", "vbf_leading_index_2",
-        "jet1_puIdDisc", "jet2_puIdDisc", "dijet_eta",
+        "jet1_puIdDisc", "jet2_puIdDisc", "dijet_eta", "n_jets_matched_genjet",
     }
     for scope, outputs in config.outputs.items():
         config.outputs[scope] = {

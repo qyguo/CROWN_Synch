@@ -53,6 +53,8 @@ def check(directory, config, sample):
     assert {"mu1_fromH_ptErr", "mu2_fromH_ptErr"} <= columns
     assert ("dfconfig.fCompressionAlgorithm = ROOT::kLZMA;" in code) == baseline
     if baseline:
+        assert ("n_jets_matched_genjet" in columns) == mc
+        assert not any(c.startswith("n_jets_matched_genjet__") for c in columns)
         for branch in ("jet1_rawpT", "jet2_rawpT", "jet1_rawMass", "jet2_rawMass",
                        "vbf_leading_index_1", "vbf_leading_index_2",
                        "jet1_puIdDisc", "jet2_puIdDisc", "dijet_eta"):
