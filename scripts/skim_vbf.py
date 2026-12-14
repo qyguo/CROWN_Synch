@@ -10,6 +10,42 @@ JETS = [f"jet{i}_{v}" for i in (1, 2) for v in ("pt", "eta", "phi", "mass", "bta
 THEORY = {"LHE_pdf_weights", "LHE_scale_weights", "PS_weights"}
 
 
+def categories(d, suffix=""):
+    vbf = d["is_vbf_leading"+suffix] == 1
+    if suffix:
+        # No shifted b counts. Only the selected VBF category is known.
+        return np.where(vbf, 3, 0).astype(np.int8)
+    top = (d["nbjets_loose"] >= 2) | (d["nbjets_medium"] >= 1)
+    vh = (d["nmuon_VHttH_extra"] > 0) | (d["nelectron_VHttH_extra"] > 0)
+    return np.select([vbf, top, vh], [3, 1, 2], default=4).astype(np.int8)
+
+
+def angles(a, b, charge):
+    """Rest-frame beam bisectors, +z beam first, negative lepton."""
+    q = a+b
+    beta = q[1:]/q[0]
+    gamma = 1/np.sqrt(1-(beta**2).sum(axis=0))
+
+    def unit(p):
+        return p/np.maximum(np.linalg.norm(p, axis=0), 1e-14)
+
+    def boost(e, p):
+        dot = (beta*p).sum(axis=0)
+        return unit(p+beta*(gamma*gamma/(gamma+1)*dot-gamma*e))
+
+    beam = np.array([[0.], [0.], [1.]])
+    u, v = boost(1, beam), boost(1, -beam)
+    z = unit(u-v)
+    y = unit(np.cross(u.T, v.T).T)
+    x = np.cross(y.T, z.T).T
+    if not np.all(np.isin(charge, [-1, 1])):
+        raise ValueError("Invalid muon charge for Collins-Soper angles")
+    mu = np.where(charge < 0, a, b)
+    p = boost(mu[0], mu[1:])
+    phi = np.arctan2((p*y).sum(axis=0), (p*x).sum(axis=0))
+    return np.where(np.hypot(q[1], q[2]) < 1e-10, 0., phi), (p*z).sum(axis=0)
+
+
 def decorate(d):
     def p4(prefix):
         pt, eta, phi, m = (d[prefix + k].astype(float) for k in ("pt", "eta", "phi", "mass"))
@@ -26,7 +62,40 @@ def decorate(d):
     d["log_dijet_mass"] = np.log(d["dijet_mass"])
     for k in ("pt", "eta", "phi", "mass"):
         d["diMufsr_kit_BSC_"+k] = d["dimuon_fsr_kit_bsc_"+k]
-    d["VBF"] = d["is_vbf_leading"].astype(bool)
+    h = "dimuon_fsr_kit_bsc_"
+    m1, m2 = "mu1_fsr_kit_bsc_", "mu2_fsr_kit_bsc_"
+    d["phi_CS"], d["cos_theta_CS"] = angles(p4(m1), p4(m2), d["mu1_fromH_charge"])
+    mass = d[h+"mass"]
+    for i, mu in enumerate((m1, m2), 1):
+        d[f"pTMu{i}oMmm"] = d[mu+"pt"]/mass
+    # CROWN provides BSC-or-nominal fit errors, no KIT/FSR covariance.
+    err = .5*np.hypot(d["mu1_fromH_ptErr"]/d[m1+"pt"], d["mu2_fromH_ptErr"]/d[m2+"pt"])
+    d["diMu-mass_resolution"] = err
+    d["diMu-mass_resolution_abs"] = err*mass
+    d["1oDiMuResolution"] = np.divide(1., err, out=np.full_like(err, -100.), where=err > 0)
+
+    def rapidity(p):
+        return np.arctanh(p[3]/p[0])
+
+    y1, y2 = rapidity(p4("jet1_")), rapidity(p4("jet2_"))
+    dimu = p4(h)
+    d["y_star"] = rapidity(dimu)-(y1+y2)/2
+    d["z_star"] = d["y_star"]/np.maximum(abs(y1-y2), 1e-12)
+    d["log_z_star"] = np.log(np.maximum(abs(d["z_star"]), 1e-12))
+    d["log_diMufsr_kit_BSC_pt"] = np.log(np.maximum(d[h+"pt"], 1e-12))
+    d["R_pT"] = np.hypot(x+dimu[1], y+dimu[2])/(d[h+"pt"]+d["jet1_pt"]+d["jet2_pt"])
+    for k in ("eta", "phi"):
+        for j in ("jet1", "jet2"):
+            diff = d[h+k]-d[j+"_"+k]
+            if k == "phi":
+                diff = (diff+np.pi) % (2*np.pi)-np.pi
+            d[f"delta_{k}_dimu_{j}"] = abs(diff)
+        d[f"min_delta_{k}_dimu_jets"] = np.minimum(
+            d[f"delta_{k}_dimu_jet1"], d[f"delta_{k}_dimu_jet2"])
+    d["nleptons"] = d["nmuons"]+d["nelectrons"]
+    for i, name in enumerate(("TTH","VH","VBF","GGH"), 1):
+        d[name] = d["cate_index"] == i
+
 
 
 def skim(args):
@@ -52,7 +121,7 @@ def skim(args):
         if mc and not shifts:
             raise ValueError("Missing shifted VBF flags, check baseline input")
         vary = JETS + ["njets", "is_vbf_leading", "w_perjet"]
-        cols = {k for k in keys if "__" not in k and t[k].typename in
+        cols = {k for k in keys if not k.startswith("fsrPhoton_") and "__" not in k and t[k].typename in
                 ("float", "double", "bool", "int", "unsigned int", "long", "unsigned long",
                  "int64_t", "uint64_t", "uint32_t", "int32_t", "uint8_t", "int8_t", "uint16_t", "int16_t")}
         cols -= {"qcd_unc_up", "qcd_unc_down"}
@@ -72,7 +141,8 @@ def skim(args):
                 if args.dy_filter:
                     base &= raw["genvbffilter_flag"] == int(args.dy_filter == "pass")
                 for suffix in [""] + shifts:
-                    mask = base & (raw["is_vbf_leading"+suffix] == 1)
+                    category = categories(raw, suffix)
+                    mask = base & (category == 3)
                     d = {k:v[mask] for k,v in raw.items() if "__" not in k}
                     if suffix:
                         for k in vary:
@@ -80,6 +150,7 @@ def skim(args):
                         for k in list(d):
                             if k.startswith(("nbjets_", "vbf_leading_index", "n_jets_matched")) or k.endswith(("_rawpT","_rawMass","_puIdDisc")) and k.startswith("jet"):
                                 del d[k]
+                    d["cate_index"] = category[mask]
                     decorate(d)
                     w = np.full(mask.sum(), norm)
                     d["weight"] = w.copy()

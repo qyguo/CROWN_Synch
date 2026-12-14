@@ -4,6 +4,11 @@ from skim_vbf import *
 
 
 def test_skim():
+    a = np.array([[5.],[3.],[0.],[4.]])
+    b = np.array([[5.],[0.],[4.],[-3.]])
+    phi, cos = angles(a,b,np.array([-1]))
+    assert np.allclose(angles(b,a,np.array([1])), (phi,cos))
+    assert np.isclose(cos[0], 70/np.sqrt(74*99))
     with tempfile.TemporaryDirectory() as tmp:
         args = SimpleNamespace(input=tmp+"/in.root",output=tmp+"/out.root",chunksize=1,
                                xs_pb=None,lumi_pb=1.,sumw=1.,dy_filter=None)
@@ -13,6 +18,19 @@ def test_skim():
                  njets=2*one, w_perjet=one, jet1_eta=3*one, jet2_eta=-3*one)
         for k in ("pt","eta","phi","mass"):
             d["dimuon_fsr_kit_bsc_"+k] = 125*one
+        zero = one*0
+        d.update(nmuons=2*one, nelectrons=zero, nbjets_loose=zero, nbjets_medium=zero,
+                 nmuon_VHttH_extra=zero, nelectron_VHttH_extra=zero,
+                 mu1_fromH_charge=-one, mu1_fromH_ptErr=one, mu2_fromH_ptErr=one,
+                 dimuon_fsr_kit_bsc_eta=zero, dimuon_fsr_kit_bsc_pt=20*one,
+                 dimuon_fsr_kit_bsc_phi=zero, jet1_pt=50*one, jet2_pt=50*one,
+                 jet1_phi=zero, jet2_phi=np.pi*one)
+        for i,pt,phi in [(1,70,0),(2,50,np.pi)]:
+            for k,v in zip(("pt","eta","phi","mass"),(pt,0,phi,.105)):
+                d[f"mu{i}_fsr_kit_bsc_{k}"] = v*one
+        assert categories(dict(d,nbjets_medium=one)).tolist() == [3,1]
+        assert categories(dict(d,nmuon_VHttH_extra=one)).tolist() == [3,2]
+        assert categories(d).tolist() == [3,4]
         for mc in (False,True):
             if mc:
                 args.xs_pb = 2.
@@ -32,6 +50,13 @@ def test_skim():
             with uproot.open(args.output) as f:
                 assert f[TREE]["event"].array().tolist() == [1]
                 assert np.isclose(f[TREE]["eventWeight"].array()[0], -1.8 if mc else 1.)
+                for name in ([TREE,TREE+"__JERup"] if mc else [TREE]):
+                    tree = f[name]
+                    assert ("nbjets_medium" in tree) == (name == TREE)
+                    for k,v in dict(pTMu1oMmm=.56, R_pT=1/6, z_star=0, cate_index=3,
+                                    cos_theta_CS=0, phi_CS=np.pi).items():
+                        assert np.isclose(abs(tree[k].array()[0]),v)
+                    assert np.isclose(tree["1oDiMuResolution"].array()[0],2/np.hypot(1/70,1/50))
                 if mc:
                     assert f[TREE+"__JERup"]["event"].array().tolist() == [2]
                     assert len(f[TREE]["LHE_pdf_weights"].array()[0]) == 103
