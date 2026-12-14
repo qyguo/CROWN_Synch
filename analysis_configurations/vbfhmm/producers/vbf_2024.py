@@ -90,7 +90,8 @@ TriggerApprox = Producer(name="IsoMu24Approx",
     output=[q.IsoMu24_event_sf_approx], scopes=["vbfhmm"])
 
 Factors = [q.w_perjet, q.w_DY, q.w_wjets]
-Vectors = [q.w_perjet_variations, q.w_DY_variations, q.w_wjets_variations]
+Vectors = [q.w_perjet_variations]
+NominalOnly = [q.w_DY, q.w_wjets]
 WeightOutputs = [q.IsoMu24_event_sf_approx, *Factors]
 UnitWeights = [
     Producer(name="Unit_" + out.name, call="basefunctions::DefineQuantity({df}, {output}, 1.0)",
@@ -98,12 +99,15 @@ UnitWeights = [
 ]
 JetFactors = Producer(name="IndependentJetFactors",
     call='basefunctions::JetFactors({df}, {output}, {input}, "{perjet_weight_file}")',
-    input=[q.good_jet_collection, q.Jet_pt_corrected, n.Jet_eta, n.Jet_associatedGenJet,
-           q.is_vbf_leading, q.dimuon_fsr_kit_bsc_pt],
+    input=[q.good_jet_collection, q.Jet_pt_corrected, n.Jet_eta, n.Jet_associatedGenJet],
     output=Vectors, scopes=["vbfhmm"])
 NominalFactors = Producer(name="NominalJetFactors",
     call=JetFactors.call.replace("JetFactors(", "JetFactors<true>("),
-    input=JetFactors.input["vbfhmm"], output=Factors, scopes=["vbfhmm"])
+    input=JetFactors.input["vbfhmm"], output=[q.w_perjet], scopes=["vbfhmm"])
+ProcessFactors = Producer(name="NominalProcessFactors",
+    call='basefunctions::ProcessFactors({df}, {output}, {input}, "{perjet_weight_file}")',
+    input=[q.good_jet_collection, q.is_vbf_leading, q.dimuon_fsr_kit_bsc_pt],
+    output=NominalOnly, scopes=["vbfhmm"])
 
 Trigger = ExtendedVectorProducer(
     name="HiggsPairTrigger", call=triggers.GenerateSingleMuonTriggerFlagsForDiMuChannel_2022.call,

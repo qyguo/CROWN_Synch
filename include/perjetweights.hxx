@@ -71,16 +71,14 @@ inline auto EvaluateFactors(Evaluate evaluate) {
     }
 }
 
-// Re-evaluate all three independently for each shifted collection. No process flags.
+// Only the per-jet product follows JES/JER shifts.
 template <bool nominalOnly = false>
 inline ROOT::RDF::RNode JetFactors(
-    ROOT::RDF::RNode df, const std::string &jetsOut, const std::string &dyOut,
-    const std::string &wOut, const std::string &collection, const std::string &pt,
-    const std::string &eta, const std::string &gen, const std::string &vbf,
-    const std::string &ptll, const std::string &filename) {
-    auto cs = crown::loadPerJetPayload(filename);
-    auto jw = cs->at("jet_weight"), dy = cs->at("dy_g"), w = cs->at("wjets_g");
-    auto jets = df.Define(jetsOut, [jw](const ROOT::RVec<int> &indices,
+    ROOT::RDF::RNode df, const std::string &jetsOut, const std::string &collection,
+    const std::string &pt, const std::string &eta, const std::string &gen,
+    const std::string &filename) {
+    auto jw = crown::loadPerJetPayload(filename)->at("jet_weight");
+    return df.Define(jetsOut, [jw](const ROOT::RVec<int> &indices,
                          const ROOT::RVec<float> &p, const ROOT::RVec<float> &e,
                          const ROOT::RVec<short> &g) {
         return EvaluateFactors<nominalOnly>([&](const std::string &key) {
@@ -91,13 +89,21 @@ inline ROOT::RDF::RNode JetFactors(
             return product;
         });
     }, {collection, pt, eta, gen});
-    auto withDY = jets.Define(dyOut, [dy](const ROOT::RVec<int> &indices, bool flag, float ll) {
-        return EvaluateFactors<nominalOnly>([&](const std::string &key) {
+}
+
+inline ROOT::RDF::RNode ProcessFactors(
+    ROOT::RDF::RNode df, const std::string &dyOut, const std::string &wOut,
+    const std::string &collection, const std::string &vbf,
+    const std::string &ptll, const std::string &filename) {
+    auto cs = crown::loadPerJetPayload(filename);
+    auto dy = cs->at("dy_g"), w = cs->at("wjets_g");
+    auto withDY = df.Define(dyOut, [dy](const ROOT::RVec<int> &indices, bool flag, float ll) {
+        return EvaluateFactors<true>([&](const std::string &key) {
             return crown::evaluate(dy, {key, int(flag), double(indices.size()), double(ll)});
         });
     }, {collection, vbf, ptll});
     return withDY.Define(wOut, [w](const ROOT::RVec<int> &indices) {
-        return EvaluateFactors<nominalOnly>([&](const std::string &key) {
+        return EvaluateFactors<true>([&](const std::string &key) {
             return crown::evaluate(w, {key, double(indices.size())});
         });
     }, {collection});

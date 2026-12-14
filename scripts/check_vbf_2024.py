@@ -75,9 +75,10 @@ def check(directory, config, sample):
             assert name + suffix in columns
         if mc:
             assert (f'"good_jet_collection{suffix}", "Jet_pt_corrected{suffix}", "Jet_eta", '
-                    f'"Jet_genJetIdx", "{flag}", "dimuon_fsr_kit_bsc_pt"') in code
-            for name in factors:
-                assert {name + suffix, name + "_variations"} <= columns
+                    '"Jet_genJetIdx", "data/perjetweights/') in code
+            assert {"w_perjet" + suffix, "w_perjet_variations"} <= columns
+    assert code.count("basefunctions::ProcessFactors(") == int(mc)
+    assert not any(c.startswith(("w_DY_", "w_wjets_")) for c in columns)
     print(config, sample, "OK")
 
 

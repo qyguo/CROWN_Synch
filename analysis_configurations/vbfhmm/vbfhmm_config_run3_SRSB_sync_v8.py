@@ -1556,7 +1556,7 @@ def build_config(
             "isomu24_plateau_pt": 26.0,
         })
         configuration.add_producers("vbfhmm", [
-            sel.TriggerApprox, sel.JetFactors, sel.NominalFactors])
+            sel.TriggerApprox, sel.JetFactors, sel.NominalFactors, sel.ProcessFactors])
         configuration.add_outputs("vbfhmm", [
             q.dimuon_fsr_kit_bsc_pt, *sel.Vectors])
 
@@ -1682,7 +1682,7 @@ def build_config(
                 producers={"vbfhmm": [sel.MuonSF]}))
             for region in regions:
                 name = f"jer{region}{direction}"
-                for vector in sel.Vectors + compact_outputs:
+                for vector in sel.Vectors + sel.NominalOnly + compact_outputs:
                     vector.ignore_shift("__" + name, "vbfhmm")
                 configuration.add_shift(SystematicShift(
                     name=name,
@@ -1691,7 +1691,7 @@ def build_config(
                     producers={"global": [sel.JetPtMC]}))
             for source in sources:
                 name = f"jes{source}{direction}"
-                for vector in sel.Vectors + compact_outputs:
+                for vector in sel.Vectors + sel.NominalOnly + compact_outputs:
                     vector.ignore_shift("__" + name, "vbfhmm")
                 configuration.add_shift(SystematicShift(
                     name=name,

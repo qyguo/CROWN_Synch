@@ -30,7 +30,7 @@ payloads, including the regrouped JES sources and muon nominal/systup/systdown.
 ## Building templates
 
 Use is_vbf_leading for the nominal template. For each JES/JER template use
-is_vbf_leading__SHIFT, jet kinematics and the three independent factors from that same
+is_vbf_leading__SHIFT, jet kinematics and w_perjet from that same
 variation. AnyFilter accepts the union of those complete selections.
 dy_g uses the same full is_vbf_leading decision, including vetoes.
 JER uses pre-smear corrected pT and absolute eta boundaries 1.3, 2.5, 3.139.
@@ -49,7 +49,7 @@ python scripts/recompute_perjetweights.py -i mc.root -o weights.root --json data
 
 Baseline saves only nominal good_jet_pt and good_jet_eta, plus good_jet_genmatched
 for MC, in descending corrected pT order. The friend script detects this layout.
-The precomputed shifted scalar weights remain available, but a new payload
+The precomputed shifted w_perjet weights remain available, but a new payload
 cannot be evaluated on shifted collections without the original full inputs.
 Sync retains full jet vectors and indices. Use --shift only for older files
 with full shifted collections.
@@ -59,8 +59,8 @@ discarded by the original selection.
 
 Each MC event stores w_perjet (product over selected jets), w_DY (dy_g),
 and w_wjets (wjets_g) separately. All three scalars are 1 for data.
-The corresponding MC _variations vectors follow data/perjetweights/v2/variation_order.json.
-Only nominal jets have variation vectors. Each jet shift re-evaluates the three scalars only. The friend uses scalar
+The MC w_perjet_variations entries follow data/perjetweights/v2/variation_order.json.
+Only nominal jets have this vector. w_DY and w_wjets are nominal scalars only, with no shifted copies. The friend uses scalar
 branches like w_DY__stat_rep00_up for the chosen collection.
 Choose the applicable factors downstream, using the same replica key.
 The fit uses an any-pair flag, whereas this analysis uses the leading pair
