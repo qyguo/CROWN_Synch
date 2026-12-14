@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Re-evaluate stored full-jet inputs; write an entry-aligned friend TTree."""
+"""Re-evaluate selected or full jet inputs; write an entry-aligned friend TTree."""
 import argparse
 import json
 import numpy as np
@@ -14,17 +14,28 @@ def branch(key, name):
 
 
 def calculate(data, cs, keys, suffix=""):
-    indices = data["good_jet_collection" + suffix]
-    counts = ak.to_numpy(ak.num(indices, axis=1))
-    if ak.any(indices < 0):
-        raise ValueError("Invalid negative good-jet index")
+    if "good_jet_pt" in data.fields:
+        if suffix:
+            raise ValueError("Compact ntuples contain only nominal jets")
+        counts = ak.to_numpy(ak.num(data.good_jet_pt, axis=1))
+        for field in ("good_jet_eta", "good_jet_genmatched"):
+            if not np.array_equal(counts, ak.to_numpy(ak.num(data[field], axis=1))):
+                raise ValueError("Inconsistent selected jet lengths")
+        pt = ak.to_numpy(ak.flatten(data.good_jet_pt)).astype(float)
+        eta = ak.to_numpy(ak.flatten(data.good_jet_eta)).astype(float)
+        matched = ak.to_numpy(ak.flatten(data.good_jet_genmatched)).astype(np.int64)
+    else:
+        indices = data["good_jet_collection" + suffix]
+        counts = ak.to_numpy(ak.num(indices, axis=1))
+        if ak.any(indices < 0):
+            raise ValueError("Invalid negative good-jet index")
 
-    def jets(name):
-        return ak.to_numpy(ak.flatten(data[name][indices]))
+        def jets(name):
+            return ak.to_numpy(ak.flatten(data[name][indices]))
 
-    pt = jets("Jet_pt_corrected" + suffix).astype(float)
-    eta = jets("Jet_eta").astype(float)
-    matched = (jets("Jet_genJetIdx") >= 0).astype(np.int64)
+        pt = jets("Jet_pt_corrected" + suffix).astype(float)
+        eta = jets("Jet_eta").astype(float)
+        matched = (jets("Jet_genJetIdx") >= 0).astype(np.int64)
     vbf = ak.to_numpy(data["is_vbf_leading" + suffix]).astype(np.int64)
     # Older sync files have a dijet-only flag. Applying the same vetoes twice
     # is harmless on new files, and keeps both file formats consistent.
@@ -81,10 +92,16 @@ def main():
                 if arg["name"] == "njet" and arg["type"] == "int":
                     arg["type"] = "real"
     cs = correctionlib.CorrectionSet.from_string(json.dumps(schema))
-    columns = ['run','lumi','event','good_jet_collection'+suffix,'Jet_pt_corrected'+suffix,'Jet_eta',
-               'Jet_genJetIdx','is_vbf_leading'+suffix,'dimuon_fsr_kit_bsc_pt']
+    columns = ["run", "lumi", "event", "is_vbf_leading" + suffix, "dimuon_fsr_kit_bsc_pt"]
     with uproot.open(args.input) as source:
         available = set(source[args.tree].keys())
+        if "good_jet_pt" in available:
+            if suffix:
+                p.error("Compact baseline has only nominal jets. Use a full shifted ntuple for --shift.")
+            columns.extend(["good_jet_pt", "good_jet_eta", "good_jet_genmatched"])
+        else:
+            columns.extend(["good_jet_collection" + suffix, "Jet_pt_corrected" + suffix,
+                            "Jet_eta", "Jet_genJetIdx"])
         vetoes = ["nbjets_loose" + suffix, "nbjets_medium" + suffix,
                   "nmuon_VHttH_extra", "nelectron_VHttH_extra"]
         if available.intersection(vetoes):

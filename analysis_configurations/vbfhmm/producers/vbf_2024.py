@@ -120,3 +120,14 @@ TriggerSF = ProducerGroup(name="HiggsPairTriggerSF", call=None, input=None, outp
             input=[getattr(q, f"mu{i}_fsr_kit_bsc_pt"), getattr(q, f"mu{i}_fsr_kit_bsc_eta")],
             output=[getattr(q, f"mu{i}_IsoMu24_sf")], scopes=["vbfhmm"])
         for i in (1, 2)])
+
+CompactJets = [
+    Producer(name="Selected_" + out.name,
+             call="basefunctions::" + fn + "({df}, {output}, {input})",
+             input=[q.good_jet_collection, source], output=[out], scopes=["vbfhmm"])
+    for out, source, fn in [
+        (q.good_jet_pt, q.Jet_pt_corrected, "SelectedJetValues<float>"),
+        (q.good_jet_eta, n.Jet_eta, "SelectedJetValues<float>"),
+        (q.good_jet_genmatched, n.Jet_associatedGenJet, "SelectedGenMatch"),
+    ]
+]

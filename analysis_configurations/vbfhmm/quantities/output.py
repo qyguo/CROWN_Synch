@@ -672,3 +672,7 @@ nelectron_VHttH_extra=Quantity("nelectron_VHttH_extra")
 
 perjet_weights_v2 = Quantity("perjet_weights_v2")
 perjet_weight_v2 = Quantity("perjet_weight_v2")
+
+good_jet_pt = Quantity("good_jet_pt")
+good_jet_eta = Quantity("good_jet_eta")
+good_jet_genmatched = Quantity("good_jet_genmatched")

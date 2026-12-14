@@ -47,10 +47,12 @@ run from the repository root with uproot, awkward, numpy and correctionlib insta
 python scripts/recompute_perjetweights.py -i mc.root -o weights.root --json data/perjetweights/v2/hmm_perjet_2024.json.gz
 ```
 
-For a shifted baseline collection add e.g. `--shift jerbarrelUp` and choose
-a separate output. The perjetweights friend contains run/lumi/event and
-perjet_<key> with the original entry order. Use the input tree's
-good_jet_collection to index Jet_pt_corrected, Jet_eta and Jet_genJetIdx.
+Baseline saves only nominal good_jet_pt and good_jet_eta, plus good_jet_genmatched
+for MC, in descending corrected pT order. The friend script detects this layout.
+The precomputed shifted scalar weights remain available, but a new payload
+cannot be evaluated on shifted collections without the original full inputs.
+Sync retains full jet vectors and indices. Use --shift only for older files
+with full shifted collections.
 The DY inputs also include dimuon_fsr_kit_bsc_pt and is_vbf_leading.
 The number of selected indices gives njet. Reweighting cannot recover events
 discarded by the original selection.

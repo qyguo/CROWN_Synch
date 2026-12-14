@@ -85,3 +85,26 @@ inline ROOT::RDF::RNode AnalysisJetPt(ROOT::RDF::RNode df, const std::string &ou
     }, {pt});
 }
 }
+
+namespace basefunctions {
+template <typename T>
+inline ROOT::RDF::RNode SelectedJetValues(ROOT::RDF::RNode df, const std::string &out,
+        const std::string &indices, const std::string &values) {
+    return df.Define(out, [](const ROOT::RVec<int> &idx, const ROOT::RVec<T> &v) {
+        ROOT::RVec<T> selected;
+        selected.reserve(idx.size());
+        for (int i : idx) selected.push_back(v.at(i));
+        return selected;
+    }, {indices, values});
+}
+
+inline ROOT::RDF::RNode SelectedGenMatch(ROOT::RDF::RNode df, const std::string &out,
+        const std::string &indices, const std::string &gen) {
+    return df.Define(out, [](const ROOT::RVec<int> &idx, const ROOT::RVec<short> &v) {
+        ROOT::RVec<unsigned char> selected;
+        selected.reserve(idx.size());
+        for (int i : idx) selected.push_back(v.at(i) >= 0);
+        return selected;
+    }, {indices, gen});
+}
+}

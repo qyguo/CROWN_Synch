@@ -1342,9 +1342,7 @@ def build_config(
     configuration.add_outputs(
         "vbfhmm",
         [
-            nanoAOD.Jet_eta,
-            q.Jet_pt_corrected,
-            q.good_jet_collection,
+
             q.vbf_leading_index_1,
             q.vbf_leading_index_2,
             q.mjj_leading,
@@ -1538,6 +1536,17 @@ def build_config(
             q.ptErr_kit_bsc_1,
             q.ptErr_kit_bsc_2,
         ])
+    compact_outputs = []
+    if baseline:
+        compact = sel.CompactJets[:2] if sample == "data" else sel.CompactJets
+        compact_outputs = [step.output[0] for step in compact]
+        configuration.add_producers("vbfhmm", compact)
+        configuration.add_outputs("vbfhmm", compact_outputs)
+    else:
+        configuration.add_outputs("vbfhmm", [
+            nanoAOD.Jet_eta, q.Jet_pt_corrected, q.good_jet_collection])
+        if sample != "data":
+            configuration.add_outputs("vbfhmm", [nanoAOD.Jet_associatedGenJet])
     configuration.add_outputs("vbfhmm", sel.WeightOutputs)
     if sample == "data":
         configuration.add_producers("vbfhmm", sel.UnitWeights)
@@ -1549,7 +1558,7 @@ def build_config(
         configuration.add_producers("vbfhmm", [
             sel.TriggerApprox, sel.JetFactors, sel.NominalFactors])
         configuration.add_outputs("vbfhmm", [
-            nanoAOD.Jet_associatedGenJet, q.dimuon_fsr_kit_bsc_pt, *sel.Vectors])
+            q.dimuon_fsr_kit_bsc_pt, *sel.Vectors])
 
     # Pileup uncertainties: produce and store variations only for MC.
     if sample != "data":
@@ -1673,7 +1682,7 @@ def build_config(
                 producers={"vbfhmm": [sel.MuonSF]}))
             for region in regions:
                 name = f"jer{region}{direction}"
-                for vector in sel.Vectors:
+                for vector in sel.Vectors + compact_outputs:
                     vector.ignore_shift("__" + name, "vbfhmm")
                 configuration.add_shift(SystematicShift(
                     name=name,
@@ -1682,7 +1691,7 @@ def build_config(
                     producers={"global": [sel.JetPtMC]}))
             for source in sources:
                 name = f"jes{source}{direction}"
-                for vector in sel.Vectors:
+                for vector in sel.Vectors + compact_outputs:
                     vector.ignore_shift("__" + name, "vbfhmm")
                 configuration.add_shift(SystematicShift(
                     name=name,

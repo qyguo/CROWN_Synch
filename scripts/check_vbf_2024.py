@@ -44,15 +44,21 @@ def check(directory, config, sample):
     window = "110.0, 150.0" if baseline else "50.0, 200.0"
     assert f'"good_muon_collection", {window})' in code
     if mc:
-        assert {"LHE_pdf_weights", "LHE_scale_weights", "Jet_genJetIdx"} <= columns
+        assert {"LHE_pdf_weights", "LHE_scale_weights"} <= columns
         assert code.count("basefunctions::MuonSplitSF(") == (14 if baseline else 6)
         assert code.count("NUM_IsoMu24_DEN_CutBasedIdMedium_and_PFIsoMedium") == 2
         assert code.count("NUM_IsoMu24_DEN_CutBasedIdTight_and_PFIsoTight") == 2
         assert '"all", true)' in code
     assert "HighestPtOSPair(" in code
     assert {"mu1_fromH_ptErr", "mu2_fromH_ptErr"} <= columns
-    if mc:
-        assert {"Jet_eta", "Jet_pt_corrected",
+    if baseline:
+        assert {"good_jet_pt", "good_jet_eta"} <= columns
+        assert ("good_jet_genmatched" in columns) == mc
+        assert not {"Jet_eta", "Jet_genJetIdx"} & columns
+        assert not any(c.startswith(("Jet_pt_corrected", "good_jet_collection",
+            "good_jet_pt__", "good_jet_eta__", "good_jet_genmatched__")) for c in columns)
+    elif mc:
+        assert {"Jet_genJetIdx", "Jet_eta", "Jet_pt_corrected",
                 "good_jet_collection", "dimuon_fsr_kit_bsc_pt"} <= columns
     flags = {c for c in columns if c.startswith("is_vbf_leading")}
     filters = [line for line in code.splitlines() if "FilterFlagsAny(" in line]
@@ -65,7 +71,7 @@ def check(directory, config, sample):
         suffix = flag[len("is_vbf_leading"):]
         assert (f'"{flag}", "leading_dijet_kinematics{suffix}", "nbjets_loose{suffix}", '
                 f'"nbjets_medium{suffix}", "nmuon_VHttH_extra", "nelectron_VHttH_extra", 1, 0)') in code
-        for name in ("njets", "mjj_leading", "nbjets_medium", "good_jet_collection"):
+        for name in ("njets", "mjj_leading", "nbjets_medium"):
             assert name + suffix in columns
         if mc:
             assert (f'"good_jet_collection{suffix}", "Jet_pt_corrected{suffix}", "Jet_eta", '
