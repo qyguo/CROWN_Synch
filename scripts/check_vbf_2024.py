@@ -9,7 +9,7 @@ root = Path(__file__).resolve().parents[1]
 
 
 def check(directory, config, sample):
-    baseline = config.endswith("baseline_vbf_srsb")
+    baseline = "baseline_vbf_srsb" in config
     mc = sample != "data"
     output = directory / config / sample
     output.mkdir(parents=True)
@@ -24,6 +24,7 @@ def check(directory, config, sample):
     if proc.returncode:
         raise RuntimeError(proc.stdout + proc.stderr)
     code = "\n".join(f.read_text() for f in output.rglob("*.cxx"))
+    assert code.count("FilterJetMapEvents(") == int(config.endswith("_veto_events"))
     snapshot, = [line for line in code.splitlines() if 'Snapshot("ntuple"' in line]
     columns = set(re.findall(r'"([^"]+)"', snapshot))
     assert {"mu1_rawpT", "mu2_raw_mass", "dimuon_fsr_kit_bsc_mass",
@@ -99,6 +100,6 @@ def check(directory, config, sample):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
-        for config in ("SRSB_sync_v8", "baseline_vbf_srsb"):
+        for config in ("SRSB_sync_v8", "baseline_vbf_srsb", "baseline_vbf_srsb_veto_events"):
             for sample in ("data", "dyjets", "wjets", "vbfhmm"):
                 check(Path(tmp), "vbfhmm_config_run3_" + config, sample)

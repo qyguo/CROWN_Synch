@@ -42,7 +42,7 @@ def build_config(
     available_sample_types: List[str],
     available_eras: List[str],
     available_scopes: List[str],
-    *, baseline=False, mass_window=(50., 200.),
+    *, baseline=False, veto_events=False, mass_window=(50., 200.),
 ):
     if era != "2024":
         raise ValueError("This configuration is validated for 2024 only")
@@ -1105,6 +1105,7 @@ def build_config(
             # GeoFit? TODO
             electrons.BaseElectrons,
             jets.JetIdTightLepVeto_Cut_v15,
+            *([sel.MapEventFilter] if veto_events else []),
             *jet_corrections,
             sel.GoodJets,
             jets.GoodBJetsLoose,

@@ -5,9 +5,9 @@ from .vbfhmm_config_run3_SRSB_sync_v8 import build_config as build_selection
 
 
 def build_config(era, sample, scopes, shifts, available_sample_types, available_eras,
-                 available_scopes):
+                 available_scopes, *, veto_events=False):
     config = build_selection(era, sample, scopes, shifts, available_sample_types,
-                           available_eras, available_scopes, baseline=True,
+                           available_eras, available_scopes, baseline=True, veto_events=veto_events,
                            mass_window=(110., 150.))
 
     # Limit only the snapshot and its metadata. Shifted pair indices are

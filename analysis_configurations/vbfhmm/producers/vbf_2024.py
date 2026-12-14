@@ -36,6 +36,11 @@ GoodJets = ProducerGroup(
     subproducers=[JetPt, Producer(name="SelectedJetEta", call=jets.JetEtaCut.call,
         input=[n.Jet_eta], output=[], scopes=["global"]), jets.JetIDCut_v15, Overlap],
 )
+MapEventFilter = Filter(name="JetMapEventVeto",
+    call="physicsobject::jet::FilterJetMapEvents({df}, {input}, {jet_veto_map}, {jet_veto_tag})",
+    input=[n.Jet_pt, n.Jet_eta, n.Jet_phi, q.jet_id_v15, n.Jet_neEmEF, n.Jet_chEmEF],
+    scopes=["global"], subproducers=[])
+
 _source = jets.JetPtCorrection_2022_v15_v3
 JetPtMC = Producer(name="JetPtMC2024",
     call=_source.call[:-1] + ', "{jer_region_tag}", true)',

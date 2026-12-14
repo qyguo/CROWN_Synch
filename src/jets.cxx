@@ -2314,6 +2314,28 @@ JetPtCorrection_data_2022(ROOT::RDF::RNode df, const std::string &corrected_jet_
 }
 
 ROOT::RDF::RNode
+FilterJetMapEvents(ROOT::RDF::RNode df, const std::string &pt,
+                   const std::string &eta, const std::string &phi,
+                   const std::string &id, const std::string &neutral,
+                   const std::string &charged, const std::string &file,
+                   const std::string &tag) {
+  // Use the input jets before JEC/JER, horn cuts and muon cleaning.
+  const auto map = correction::CorrectionSet::from_file(file)->at(tag);
+  auto pass = [map](const ROOT::RVec<float> &p, const ROOT::RVec<float> &e,
+                    const ROOT::RVec<float> &f, const ROOT::RVec<UChar_t> &ids,
+                    const ROOT::RVec<float> &ne, const ROOT::RVec<float> &ch) {
+    for (std::size_t i = 0; i < p.size(); ++i) {
+      if (p[i] > 15.f && ids[i] >= 6 && ne[i] + ch[i] < 0.9f &&
+          std::abs(e[i]) < 5.19f && std::abs(f[i]) < 3.14159f &&
+          crown::evaluate(map, {"jetvetomap", e[i], f[i]}) != 0.)
+        return false;
+    }
+    return true;
+  };
+  return df.Filter(pass, {pt, eta, phi, id, neutral, charged}, "Jet veto map (event)");
+}
+
+ROOT::RDF::RNode
 JetPtCorrection_data_2024(ROOT::RDF::RNode df,
                           const std::string &corrected_jet_pt,
                           const std::string &jet_pt,

@@ -138,6 +138,13 @@ JetPtCorrection_2022_v15(ROOT::RDF::RNode df, const std::string &corrected_jet_p
                 const std::string &jes_tag, const std::string &jec_algo,
                 const std::string &jet_veto_map, const std::string &jet_veto_tag);
 ROOT::RDF::RNode
+FilterJetMapEvents(ROOT::RDF::RNode df, const std::string &pt,
+                   const std::string &eta, const std::string &phi,
+                   const std::string &id, const std::string &neutral,
+                   const std::string &charged, const std::string &file,
+                   const std::string &tag);
+
+ROOT::RDF::RNode
 JetPtCorrection_data_2024(ROOT::RDF::RNode df,
                              const std::string &corrected_jet_pt,
                              const std::string &jet_pt,
