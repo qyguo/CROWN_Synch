@@ -1,2 +1,3 @@
-source /cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-centos8-gcc11-opt/setup.sh
-source /cvmfs/sft.cern.ch/lcg/releases/LCG_104/ROOT/6.28.04/x86_64-centos8-gcc11-opt/bin/thisroot.sh
+source /cvmfs/sft.cern.ch/lcg/views/LCG_107_cuda/x86_64-el9-gcc11-opt/setup.sh || return 1
+export PYTHONPATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd):${PYTHONPATH:-}"
+python3 -c "import awkward, uproot, numpy; print(uproot.__version__, awkward.__version__, numpy.__version__)"
