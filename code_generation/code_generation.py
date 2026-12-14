@@ -518,6 +518,12 @@ class CodeGenerator(object):
         """
         log.debug("Generating run commands")
         runcommands = ""
+        level = getattr(self.configuration, "snapshot_lzma_level", None)
+        if level is not None:
+            if not isinstance(level, int) or not 1 <= level <= 9:
+                raise ValueError("snapshot_lzma_level must be between 1 and 9")
+            runcommands += "        dfconfig.fCompressionAlgorithm = ROOT::kLZMA;\n"
+            runcommands += f"        dfconfig.fCompressionLevel = {level};\n"
         for scope in self.scopes:
             outputset: List[str] = []
             for output in sorted(self.outputs[scope]):

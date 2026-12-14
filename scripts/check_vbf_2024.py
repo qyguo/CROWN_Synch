@@ -51,7 +51,13 @@ def check(directory, config, sample):
         assert '"all", true)' in code
     assert "HighestPtOSPair(" in code
     assert {"mu1_fromH_ptErr", "mu2_fromH_ptErr"} <= columns
+    assert ("dfconfig.fCompressionAlgorithm = ROOT::kLZMA;" in code) == baseline
     if baseline:
+        for branch in ("jet1_rawpT", "jet2_rawpT", "jet1_rawMass", "jet2_rawMass",
+                       "vbf_leading_index_1", "vbf_leading_index_2",
+                       "jet1_puIdDisc", "jet2_puIdDisc", "dijet_eta"):
+            assert branch in columns
+            assert not any(c.startswith(branch + "__") for c in columns)
         assert {"good_jet_pt", "good_jet_eta"} <= columns
         assert ("good_jet_genmatched" in columns) == mc
         assert not {"Jet_eta", "Jet_genJetIdx"} & columns
