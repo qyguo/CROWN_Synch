@@ -10,6 +10,20 @@ JETS = [f"jet{i}_{v}" for i in (1, 2) for v in ("pt", "eta", "phi", "mass", "bta
 THEORY = {"LHE_pdf_weights", "LHE_scale_weights", "PS_weights"}
 
 
+# Domain v17 feature_branches / v33 default_features. Era flags are built by v33.
+MODEL = """
+diMufsr_kit_BSC_mass diMu-mass_resolution_abs diMu-mass_resolution
+dijet_mass log_dijet_mass z_star R_pT delta_eta_jj SoftActivityJetNjets5
+min_delta_eta_dimu_jets diMufsr_kit_BSC_pt diMufsr_kit_BSC_eta
+log_diMufsr_kit_BSC_pt jet1_pt jet1_eta jet1_phi jet2_pt jet2_eta jet2_phi
+""".split()
+SHIFT_KEEP = MODEL + """
+run lumi event year isMC cate_index is_vbf_leading trg_single_mu24
+njets nmuons nelectrons jet1_mass jet2_mass eventWeight weight
+w_perjet w_DY w_wjets
+""".split()
+
+
 def categories(d, suffix=""):
     vbf = d["is_vbf_leading"+suffix] == 1
     if suffix:
@@ -147,9 +161,6 @@ def skim(args):
                     if suffix:
                         for k in vary:
                             d[k] = raw[k+suffix][mask]
-                        for k in list(d):
-                            if k.startswith(("nbjets_", "vbf_leading_index", "n_jets_matched")) or k.endswith(("_rawpT","_rawMass","_puIdDisc")) and k.startswith("jet"):
-                                del d[k]
                     d["cate_index"] = category[mask]
                     decorate(d)
                     w = np.full(mask.sum(), norm)
@@ -171,6 +182,15 @@ def skim(args):
                                         r *= raw[k+"__MuonEff"+direction][mask] / d[k]
                                     d[typ+"_MuonEff"+direction] = r
                     d["eventWeight"] = w
+                    missing = set(MODEL).difference(d)
+                    if missing:
+                        raise ValueError(f"Missing v17/v33 features: {sorted(missing)}")
+                    if suffix:
+                        # Keep each migration self-contained, never substitute nominal b counts.
+                        d = {k: d[k] for k in SHIFT_KEEP}
+                        for k in ("genvbffilter_flag", "source_year"):
+                            if k in raw:
+                                d[k] = raw[k][mask]
                     name = TREE+suffix
                     if start == 0:
                         out.mktree(name, {k: v.type.content if isinstance(v, ak.Array) else v.dtype

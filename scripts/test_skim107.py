@@ -18,6 +18,8 @@ def test_skim():
                  njets=2*one, w_perjet=one, jet1_eta=3*one, jet2_eta=-3*one)
         for k in ("pt","eta","phi","mass"):
             d["dimuon_fsr_kit_bsc_"+k] = 125*one
+        d.update(run=one, lumi=one, nmuons=2*one, nelectrons=0*one,
+                 SoftActivityJetNjets5=one, w_DY=one, w_wjets=one)
         zero = one*0
         d.update(nmuons=2*one, nelectrons=zero, nbjets_loose=zero, nbjets_medium=zero,
                  nmuon_VHttH_extra=zero, nelectron_VHttH_extra=zero,
@@ -53,6 +55,11 @@ def test_skim():
                 for name in ([TREE,TREE+"__JERup"] if mc else [TREE]):
                     tree = f[name]
                     assert ("nbjets_medium" in tree) == (name == TREE)
+                    assert set(MODEL) <= set(tree.keys())
+                    if name != TREE:
+                        assert set(tree.keys()) == set(SHIFT_KEEP)
+                        assert np.isclose(tree["R_pT"].array()[0],1/6)
+                        continue
                     for k,v in dict(pTMu1oMmm=.56, R_pT=1/6, z_star=0, cate_index=3,
                                     cos_theta_CS=0, phi_CS=np.pi).items():
                         assert np.isclose(abs(tree[k].array()[0]),v)
