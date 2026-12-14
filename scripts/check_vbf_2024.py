@@ -62,7 +62,8 @@ def check(directory, config, sample):
         assert not any(c.startswith("n_jets_matched_genjet__") for c in columns)
         for branch in ("jet1_rawpT", "jet2_rawpT", "jet1_rawMass", "jet2_rawMass",
                        "vbf_leading_index_1", "vbf_leading_index_2",
-                       "jet1_puIdDisc", "jet2_puIdDisc", "dijet_eta", "nbjets_loose", "nbjets_medium"):
+                       "jet1_puIdDisc", "jet2_puIdDisc", "dijet_eta", "nbjets_loose", "nbjets_medium",
+                       "dijet_mass", "deta_jj_leading"):
             assert branch in columns
             assert not any(c.startswith(branch + "__") for c in columns)
         assert {"good_jet_pt", "good_jet_eta"} <= columns
@@ -84,7 +85,8 @@ def check(directory, config, sample):
         suffix = flag[len("is_vbf_leading"):]
         assert (f'"{flag}", "leading_dijet_kinematics{suffix}", "nbjets_loose{suffix}", '
                 f'"nbjets_medium{suffix}", "nmuon_VHttH_extra", "nelectron_VHttH_extra", 1, 0)') in code
-        for name in ("njets", "dijet_mass", "jet1_pt", "jet2_pt"):
+        for name in ("njets", "jet1_pt", "jet1_eta", "jet1_phi", "jet1_mass",
+                     "jet2_pt", "jet2_eta", "jet2_phi", "jet2_mass"):
             assert name + suffix in columns
         if mc:
             assert (f'"good_jet_collection{suffix}", "Jet_pt_corrected{suffix}", "Jet_eta", '

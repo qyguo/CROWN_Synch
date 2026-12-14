@@ -17,6 +17,8 @@ def build_config(era, sample, scopes, shifts, available_sample_types, available_
         "vbf_leading_index_1", "vbf_leading_index_2",
         "jet1_puIdDisc", "jet2_puIdDisc", "dijet_eta", "n_jets_matched_genjet",
         "nbjets_loose", "nbjets_medium",
+        # Reconstruct shifted values from the two shifted jet four-vectors.
+        "dijet_mass", "deta_jj_leading",
     }
     for scope, outputs in config.outputs.items():
         config.outputs[scope] = {
