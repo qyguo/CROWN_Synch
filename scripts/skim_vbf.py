@@ -1,5 +1,6 @@
 """Skim CROWN baseline_vbf_srsb with Uproot 5."""
 import argparse
+from time import perf_counter
 from samples_vbf import identify, LUMI, XS, FILTER, canonical_year, SOURCE_YEAR
 from pathlib import Path
 import awkward as ak
@@ -116,6 +117,8 @@ def decorate(d):
 def skim(args):
     if Path(args.input).resolve() == Path(args.output).resolve():
         raise ValueError("Choose a separate output")
+    started = perf_counter()
+    print(f"[open] {args.input}", flush=True)
     with uproot.open(args.input) as src:
         t = src["ntuple"]
         keys = set(t.keys())
@@ -168,11 +171,21 @@ def skim(args):
         elif mc:
             cols.update(arrays)
             cols.update(k for k in keys if "__MuonEff" in k)
-        print("MC", mc, "normalization", norm, "jet shifts", len(shifts))
+        n = t.num_entries
+        selected = 0
+        print(f"[input] MC={mc} normalization={norm} jet shifts={len(shifts)} "
+              f"entries={n:,} branches={len(cols)} chunk={args.chunksize:,}", flush=True)
+        print(f"[create] {args.output}", flush=True)
         with uproot.recreate(args.output) as out:
             for start in range(0, max(1, t.num_entries), args.chunksize):
+                stop = min(start + args.chunksize, n)
+                tick = perf_counter()
+                print(f"[read] {start:,}..{stop:,} / {n:,}", flush=True)
                 a = t.arrays(sorted(cols), entry_start=start, entry_stop=start+args.chunksize,
                              library="ak", how=dict)
+                loaded = perf_counter()
+                print(f"[compute] read={loaded-tick:.2f}s", flush=True)
+                write_time = 0.
                 raw = {k: ak.to_numpy(v) for k,v in a.items() if k not in arrays}
                 mass = raw["dimuon_fsr_kit_bsc_mass"]
                 base = (raw["trg_single_mu24"] == 1) & (mass >= 110) & (mass <= 150)
@@ -216,6 +229,11 @@ def skim(args):
                         for k in ("genvbffilter_flag",):
                             if k in raw:
                                 d[k] = raw[k][mask]
+                    if not suffix:
+                        selected += len(w)
+                    writing = perf_counter()
+                    if not suffix:
+                        print(f"[write] nominal selected={len(w):,}", flush=True)
                     name = TREE+suffix
                     if start == 0:
                         out.mktree(name, {k: v.type.content if isinstance(v, ak.Array) else v.dtype
@@ -224,6 +242,13 @@ def skim(args):
                         for key in arrays.intersection(d):
                             d["n"+key] = ak.to_numpy(ak.num(d[key])).astype(np.int32)
                         out[name].extend(d)
+                    write_time += perf_counter()-writing
+                elapsed = perf_counter()-loaded
+                print(f"[progress] {stop:,}/{n:,} nominal kept={selected:,} "
+                      f"compute={elapsed-write_time:.2f}s write={write_time:.2f}s", flush=True)
+            print("[close] finalizing output", flush=True)
+    print(f"[done] {args.output} nominal={selected:,}/{n:,} total={perf_counter()-started:.2f}s",
+          flush=True)
 
 
 def parse_args(argv=None):
