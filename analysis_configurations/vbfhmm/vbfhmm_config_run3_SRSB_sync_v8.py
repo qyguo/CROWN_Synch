@@ -42,7 +42,7 @@ def build_config(
     available_sample_types: List[str],
     available_eras: List[str],
     available_scopes: List[str],
-    *, baseline=False, veto_events=False, mass_window=(50., 200.),
+    *, htxs_samples=("gghmm", "vbfhmm"), baseline=False, veto_events=False, mass_window=(50., 200.),
 ):
     if era != "2024":
         raise ValueError("This configuration is validated for 2024 only")
@@ -1703,7 +1703,7 @@ def build_config(
     # Finalize and validate the configuration
     #########################
     # Truth labels for nominal ggH/VBF templates, independent of reco shifts.
-    if sample in ("gghmm", "vbfhmm"):
+    if sample in htxs_samples:
         configuration.add_outputs("vbfhmm", [
             nanoAOD.HTXS_stage1_2_cat_pTjet30GeV,
             nanoAOD.HTXS_stage1_2_fine_cat_pTjet30GeV,

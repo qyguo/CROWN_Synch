@@ -4,11 +4,14 @@ from code_generation.quantity import Quantity
 from .vbfhmm_config_run3_SRSB_sync_v8 import build_config as build_selection
 
 
+HTXS_SAMPLES = ("gghmm", "vbfhmm")
+
+
 def build_config(era, sample, scopes, shifts, available_sample_types, available_eras,
-                 available_scopes, *, veto_events=False):
+                 available_scopes, *, veto_events=False, htxs_samples=HTXS_SAMPLES):
     config = build_selection(era, sample, scopes, shifts, available_sample_types,
                            available_eras, available_scopes, baseline=True, veto_events=veto_events,
-                           mass_window=(110., 150.))
+                           mass_window=(110., 150.), htxs_samples=htxs_samples)
 
     # Limit only the snapshot and its metadata. Shifted pair indices are
     # still needed internally to evaluate each shifted VBF decision.
