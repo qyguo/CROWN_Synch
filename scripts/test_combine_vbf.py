@@ -51,13 +51,17 @@ def test_shapes():
         assert len(files)==2
         for path in files:
             with uproot.open(path) as f:
+                np.testing.assert_allclose(f["qqH_hmm_HTXS_101_scale0"].values(),[2.4,2.4])
+                assert not any("RateShape" in k for k in f.keys())
+                np.testing.assert_allclose(f["qqH_hmm_HTXS_101"].values(),[2,2])
+                np.testing.assert_allclose(f["qqH_hmm_VBFPSDown"].values(),[2,0])
                 assert "EWKZ_ISRUp" not in f
                 assert "EWKZ_alphaSDown" not in f
                 assert "EWKZ_pdf_hessian_EWKZUp" in f
                 np.testing.assert_allclose(f["qqH_hmm_alphaSAcceptanceUp"].values(),[2.03]*2)
                 assert "data_obs_jerbarrelUp" not in f
-                for key, expected in {"qqH_hmm_ISRUp":[2.2]*2,"EWKZ_EWKPSUp":[4/3,8/3],
-                        "qqH_hmm_VBFPSRateShapeUp":[2,4],"DYJ01_jerbarrelUp":[2,2],
+                for key, expected in {"qqH_hmm_ISRUp":[2.2]*2,"EWKZ_EWKPSUp":[2,4],
+                        "qqH_hmm_VBFPSUp":[2,4],"DYJ01_jerbarrelUp":[2,2],
                         "DYJ2_QCDscale_DYJ2Up":[2,2],"qqH_hmm_migrationUp":[2.3]*2,
                         "qqH_hmm_pdf_hessian_qqH_hmmUp":[2.04]*2}.items():
                     np.testing.assert_allclose(f[key].values(),expected)

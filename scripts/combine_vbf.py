@@ -47,7 +47,7 @@ def read(path, proc, args, edges, alt=False):
             raise ValueError(f"{path}: invalid inclusive generator sum")
     with uproot.open(path) as f:
         trees = [TREE]
-        if not (alt or data or args.no_shifts):
+        if not (alt or data or args.no_shifts or (dy and args.no_dy_shifts)):
             shifts = sorted(k for k in f.keys(cycle=False) if k.startswith(TREE+"__"))
             if not shifts:
                 raise ValueError(f"{path}: no shifted trees. Use --no-shifts for nominal inputs")
@@ -72,6 +72,8 @@ def read(path, proc, args, edges, alt=False):
                 optional = {"LHE_pdf_weights","PS_weights","LHE_scale_weights","has_PS","has_alphaS"}
                 optional.update(k for pair in args.ratios.values() for k in pair)
                 fields |= optional.intersection(t.keys())
+                if proc in ("ggH_hmm","qqH_hmm") and CAT in t:
+                    fields.add(CAT)
                 if proc in args.stxs:
                     fields.add(CAT)
             for start in range(0, max(1, t.num_entries), 50000):
@@ -112,6 +114,10 @@ def read(path, proc, args, edges, alt=False):
                 fill(tag)
                 if not theory or not len(w):
                     continue
+                if CAT in a:
+                    categories = ak.to_numpy(a[CAT])
+                    for code in np.unique(categories):
+                        fill(f"@HTXS_{int(code)}", categories == code)
                 for name, pair in args.ratios.items():
                     if not all(k in a for k in pair) or (name == "alphaS" and
                             "has_alphaS" in a and not ak.all(a["has_alphaS"] == 1)):
@@ -144,6 +150,9 @@ def read(path, proc, args, edges, alt=False):
                             grid /= six(np.asarray(sums["LHEScaleSumw"])/sums["genEventSumw"])
                         for i, ratio in enumerate(grid.T):
                             fill("@scale"+str(i), ratio)
+                            if CAT in a:
+                                for code in np.unique(categories):
+                                    fill(f"@HTXS_{int(code)}_scale{i}", ratio*(categories == code))
                     else:
                         if np.any(v[:,0] == 0):
                             raise ValueError(f"{path}: zero PDF central")
@@ -186,6 +195,26 @@ def build(parts, alt, proc, region, args, edges, notes):
     h = {k: sum(d[k] for d in items) for k in common}
     out = {k:v for k,v in h.items() if not k.startswith("@")}
     nom, var = h[""]
+    if proc in ("ggH_hmm", "qqH_hmm"):
+        basis = {}
+        for d in items:
+            for k,v in d.items():
+                if k.startswith("@HTXS_"):
+                    basis[k[1:]] = basis.get(k[1:],0)+v
+        if basis:
+            def projection(suffix):
+                return sum(v for k,v in basis.items() if k.partition("_scale")[2] == suffix)
+            np.testing.assert_allclose(projection(""), h[""], atol=1.e-8)
+            if "@scale0" in h:
+                for i in range(6):
+                    np.testing.assert_allclose(projection(str(i)), h["@scale"+str(i)], atol=1.e-8)
+            else:
+                basis = {k:v for k,v in basis.items() if "_scale" not in k}
+            out.update(basis)
+        else:
+            notes.append(f"{proc} no HTXS categories")
+        if not args.stxs.get(proc):
+            notes.append(f"{proc} no calibrated STXS nuisances supplied, using MC theory only")
 
     def derived(key, v):
         if key in out:
@@ -220,22 +249,14 @@ def build(parts, alt, proc, region, args, edges, notes):
         raw = alternate[region][""]
         if min(raw[0].sum(),nom.sum()) <= 0:
             raise ValueError(f"{proc} {region}: nonpositive shower yield")
-        for shape in (False,True):
-            key = label if shape else label+"RateShape"
-            factor = nom.sum()/raw[0].sum() if shape else 1.
-            up = raw[0]*factor
-            down = 2*nom-up
-            if np.any(down<0):
-                notes.append(f"{proc} {key} clipped {sum(down<0)} reflected bins")
-                down = np.maximum(down,0)
-            if shape:
-                if down.sum()<=0:
-                    raise ValueError("Empty reflected shower shape")
-                down *= nom.sum()/down.sum()
-            out[key+"Up"] = np.stack((up,raw[1]*factor**2))
-            derived(key+"Down", down)
+        # Keep the alternative sample's rate and shape.
+        down = 2*nom-raw[0]
+        if np.any(down < 0):
+            notes.append(f"{proc} {label} clipped {sum(down<0)} reflected bins")
+        out[label+"Up"] = raw
+        derived(label+"Down", np.maximum(down,0))
     for key, pair in out.items():
-        if key:
+        if key and not key.startswith("HTXS_"):
             other = key[:-2]+"Down" if key.endswith("Up") else key[:-4]+"Up"
             if other not in out or not key.endswith(("Up","Down")):
                 raise ValueError(f"{proc}: unpaired systematic {key}")
@@ -254,6 +275,7 @@ def main():
     p.add_argument("--score",default="dnn_t")
     p.add_argument("--mass",default="diMufsr_kit_BSC_mass")
     p.add_argument("--region",choices=["SR","SB","all"],default="all")
+    p.add_argument("--no-dy-shifts", action="store_true", help="Omit DY JES/JER only for legacy skims")
     p.add_argument("--no-shifts",action="store_true")
     p.add_argument("--jet-weights",action="store_true")
     p.add_argument("--config",type=Path)
@@ -267,6 +289,10 @@ def main():
     args.regions = ["SR","SB"] if args.region=="all" else [args.region]
     args.sums = cfg.get("sums",{})
     args.stxs = cfg.get("stxs",{})
+    if args.no_dy_shifts:
+        print("[warning] DY JES/JER templates disabled")
+    if args.year != "2024" and any("Summer24" in x for x in args.sums.values()):
+        raise ValueError("Do not apply Summer24 sums to another year")
     args.ratios = {**RATIOS, **cfg.get("ratios",{})}
     edges = np.asarray(cfg.get("edges",EDGES),dtype=float)
     if not np.all(np.diff(edges)>0):

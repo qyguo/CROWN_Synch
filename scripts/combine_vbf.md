@@ -44,11 +44,15 @@ are available when the corresponding inputs exist. P denotes the process name.
   Nominal SF values alone do not define trigger, b-tag or jet-weight variations.
 * ISR and FSR use four PS_weights entries in ISR Up, FSR Up, ISR Down, FSR Down
   order. No four-entry vector means no corresponding pair.
-* VBFPS and EWKPS use the alternative as Up, normalized per region.
-  Down reflects around nominal with negative bins clipped and the shape
-  renormalized. VBFPSRateShape and EWKPSRateShape retain the alternative
-  normalization. Set a process alternative to null to disable that comparison.
-  Avoid double counting these options and direct shower variations.
+* VBFPS and EWKPS retain the alternative rate and shape. Down is twice
+  nominal minus alternative, floored at zero. Do not combine with direct PS
+  for the same effect. Set the corresponding alternative to null to disable.
+* --no-dy-shifts skips only DY JES/JER. In normal mode the DY gen-match
+  label stays fixed while the shifted tree provides the DNN score and selection.
+* The 2024 JSON expects the two signal sums in theory_sums/ relative to
+  your working directory. Use alphaSAcceptance for acceptance-only alphaS.
+  Process_HTXS_code histograms partition the nominal distribution for checks.
+  They are not nuisance templates. Supply calibrated stxs tables for THUs.
 * Choose QCDscale_P (six-point envelope including nominal) OR LHERenP and
   LHEFacP. The central-normalized 8/9 grid is combined before taking extrema.
 * For a verified 100-member error set choose pdf_hessian_P or pdf_replicas_P,
@@ -78,3 +82,8 @@ Use distinct nuisance names or Combine nuisance edits where different
 processes or years must be uncorrelated. Statistical errors on nominal
 histograms are sum of squared event weights. Derived theory shapes carry
 scaled nominal errors. Use nominal errors for autoMCStats.
+
+HTXS_code_scale0..5 are category-resolved DNN yields for the six coherent
+MC scale points in grid order 0,1,3,5,7,8 (nine-member grid). Sum categories
+at each common scale point before taking envelopes. These projections are
+diagnostics, not independent WG migration nuisances.
