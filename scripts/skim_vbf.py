@@ -265,7 +265,9 @@ def skim(args):
                     if suffix:
                         # Keep each migration self-contained, never substitute nominal b counts.
                         d = {k: d[k] for k in SHIFT_KEEP}
-                        for k in ("genvbffilter_flag",):
+                        # CROWN stores only the nominal gen-match label.
+                        # Preserve it for migrations absent from the selected nominal tree.
+                        for k in ("genvbffilter_flag", "n_jets_matched_genjet"):
                             if k in raw:
                                 d[k] = raw[k][mask]
                     if not suffix:

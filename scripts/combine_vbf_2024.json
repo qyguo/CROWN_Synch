@@ -1,0 +1,76 @@
+{
+  "files": {
+    "data_obs": [
+      "data"
+    ],
+    "qqH_hmm": [
+      "VBFHToMuMu_M125"
+    ],
+    "ggH_hmm": [
+      "GluGluHToMuMu_M125"
+    ],
+    "vh_hmm": [
+      "VHToMuMu_M125"
+    ],
+    "tth_hmm": [
+      "TTHto2Mu_M-125"
+    ],
+    "rare_hmm": [
+      "rareHToMuMu_M125"
+    ],
+    "DYJ01": [
+      "DY_105To160_Inc_failvbffilter",
+      "DY_105To160_Fil-VBF_passvbffilter"
+    ],
+    "DYJ2": [
+      "DY_105To160_Inc_failvbffilter",
+      "DY_105To160_Fil-VBF_passvbffilter"
+    ],
+    "EWKZ": [
+      "EWK_LLJJ_M105To160"
+    ],
+    "Top": [
+      "ST_tW_antitop",
+      "ST_tW_top",
+      "TTTo2L2Nu"
+    ],
+    "VV": [
+      "ZZTo2L2Q",
+      "ZZTo2L2Nu",
+      "ZZTo4L",
+      "WZTo3LNu",
+      "WZTo2L2Q",
+      "WWTo2L2Nu"
+    ]
+  },
+  "alternatives": {
+    "qqH_hmm": [
+      "VBFPS",
+      "VBFHto2Mu_M-125_herwig"
+    ],
+    "EWKZ": [
+      "EWKPS",
+      "EWK_2Mu2J_105to160_pythia"
+    ]
+  },
+  "edges": [
+    0,
+    0.29,
+    0.36,
+    0.42,
+    0.47,
+    0.53,
+    0.59,
+    0.63,
+    0.67,
+    0.71,
+    0.75,
+    0.79,
+    0.83,
+    0.9,
+    1.0
+  ],
+  "ratios": {},
+  "sums": {},
+  "stxs": {}
+}

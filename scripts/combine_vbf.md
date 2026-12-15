@@ -1,0 +1,80 @@
+# VBF DNN templates for Combine
+
+Run from the skim_debug checkout with the same uproot 5 environment as the skim.
+Input is the directory containing the scored ROOT files of one era. Check the
+filenames in scripts/combine_vbf_2024.json first. In particular, verify the
+generator, fiducial cuts, normalization and tune for both shower pairs. Different
+Mjj generation cuts can bias the comparison. Do not use an amcatnlo vs powheg
+comparison as a pure shower nuisance.
+
+    python3 scripts/combine_vbf.py -i "$DNN_DIR" -o shapes -y 2024 --config scripts/combine_vbf_2024.json
+
+Defaults reproduce the three Domain scripts' process grouping, dnn_t binning,
+110–150 GeV window and inclusive 115–135 GeV SR. SB is the complement in the
+window. Run once per era. Override --mass or --score for older trees.
+Use --no-shifts for nominal trees plus weight and alternative variations.
+--jet-weights multiplies eventWeight by w_perjet for MC and also w_DY for DY.
+Omit it if these factors are already included. Data always has unit weight.
+
+The files mapping replaces the defaults. List each component once within a
+process. Never include a merged file alongside its components. DYJ01 and DYJ2
+both read the already stitched fail/pass samples, split at two gen matches.
+Shifted DY trees must retain n_jets_matched_genjet. The updated skim carries the
+nominal label for each event into its shifted selections. For older files rerun
+the DY skim and scoring or use --no-shifts. An event migrating into VBF may be
+missing entirely from the nominal DNN tree.
+
+Each region gets a ROOT file and JSON inventory. Inspect warnings and negative
+bins before fitting. Rebin sparse or negative distributions. PDFX fits that
+cannot be made are reported. Incomplete ratios are omitted for the whole
+process, never for just the affected rows. If a process mixes generators or PDF
+sets, split it into compatible components before deriving uncertainties.
+The code assumes the same member numbering within a process. No PDF set
+identification is attempted from vector length.
+
+Use separate shape references for each channel and the usual
+$PROCESS and $PROCESS_$SYSTEMATIC patterns. The following nuisance names
+are available when the corresponding inputs exist. P denotes the process name.
+
+* Every paired shifted tree keeps its suffix, e.g. jerbarrel and jesAbsolute.
+  The shifted tree supplies the score, event selection and weights.
+* id_MuonEff, iso_MuonEff, pileup and alphaS use relative weights. A 101-member
+  PDF set may lack alphaS. Add pairs of existing relative branch names in
+  ratios, e.g. {"trigger":["trg_ratio_up","trg_ratio_down"]} only if provided.
+  Nominal SF values alone do not define trigger, b-tag or jet-weight variations.
+* ISR and FSR use four PS_weights entries in ISR Up, FSR Up, ISR Down, FSR Down
+  order. No four-entry vector means no corresponding pair.
+* VBFPS and EWKPS use the alternative as Up, normalized per region.
+  Down reflects around nominal with negative bins clipped and the shape
+  renormalized. VBFPSRateShape and EWKPSRateShape retain the alternative
+  normalization. Set a process alternative to null to disable that comparison.
+  Avoid double counting these options and direct shower variations.
+* Choose QCDscale_P (six-point envelope including nominal) OR LHERenP and
+  LHEFacP. The central-normalized 8/9 grid is combined before taking extrema.
+* For a verified 100-member error set choose pdf_hessian_P or pdf_replicas_P,
+  or the corresponding three PDFP_hessian0/1/2 or PDFP_replicas0/1/2
+  nuisances from pdfx.py. PDFX1/2 preserve the regional integral.
+  pdf_envelope_P is a diagnostic alternative. Choose the prescription from
+  the actual LHA IDs. Do not combine alternative recipes. alphaS is separate.
+* For acceptance-only PDF and scale, set sums to a mapping from each input
+  filename including .root to its inclusive JSON from lhe_sums.py. This
+  replaces full PDF/scale variations for those inputs. With 103 members it
+  also provides alphaSAcceptance for the 0.116/0.120 pair rescaled to 0.0015.
+  Choose this instead of alphaS when inclusive variations are covered elsewhere.
+* stxs maps process to nuisance to HTXS_stage1_2_cat_pTjet30GeV string code
+  to [up multiplier, down multiplier]. Supply calibrated coefficients for every
+  observed code. HTXS category labels alone do not provide theory variations.
+  Leave empty for MC scale/PDF only. Check overlaps with inclusive theory terms.
+
+Example for a card with process columns qqH_hmm EWKZ, choosing alternative
+sample shapes. Adjust the file path and columns for the actual card.
+
+    shapes * SR shapes/vbf_ch3_vbfHmm_dnn_t_SR_2024_domain_withSyst_splitDY.root $PROCESS $PROCESS_$SYSTEMATIC
+    VBFPS shape 1 -
+    EWKPS shape - 1
+
+For direct PS on qqH_hmm replace the VBFPS line with ISR and FSR rows.
+Use distinct nuisance names or Combine nuisance edits where different
+processes or years must be uncorrelated. Statistical errors on nominal
+histograms are sum of squared event weights. Derived theory shapes carry
+scaled nominal errors. Use nominal errors for autoMCStats.
