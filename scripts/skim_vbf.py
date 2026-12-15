@@ -1,8 +1,5 @@
 """Skim CROWN baseline_vbf_srsb with Uproot 5."""
 import argparse
-import shutil
-import tempfile
-from contextlib import contextmanager
 from time import perf_counter
 from samples_vbf import identify, LUMI, XS, FILTER, canonical_year, SOURCE_YEAR
 from pathlib import Path
@@ -117,30 +114,48 @@ def decorate(d):
 
 
 
-@contextmanager
-def input_path(args):
-    """Read small merged EOS data sequentially once, then seek on local disk."""
-    path = Path(args.input)
-    policy = getattr(args, "stage_input", "auto")
-    auto = (policy == "auto" and str(path).startswith("/eos/")
-            and path.name.lower().startswith(("muon", "data"))
-            and path.stat().st_size <= 512 * 1024**2)
-    if not auto and policy != "always":
-        yield args.input
-        return
-    size = path.stat().st_size
-    with tempfile.TemporaryDirectory(prefix="skim_vbf_") as tmp:
-        if shutil.disk_usage(tmp).free < size + 64 * 1024**2:
-            raise OSError("Insufficient scratch space. Set TMPDIR or use --stage-input never")
-        local = Path(tmp)/path.name
-        print(f"[stage] copying {size/1024**2:.1f} MiB to {local}", flush=True)
-        start = perf_counter()
-        with path.open("rb") as src, local.open("wb") as dst:
-            shutil.copyfileobj(src, dst, length=4 * 1024**2)
-        if local.stat().st_size != size:
-            raise OSError("Incomplete input copy")
-        print(f"[stage] ready in {perf_counter()-start:.2f}s", flush=True)
-        yield local
+def weight_variations(d, raw, mask):
+    """Multipliers relative to eventWeight. Missing/nonstandard rows stay NaN."""
+    n = int(mask.sum())
+    for direction in ("up", "down"):
+        if "puweight_"+direction in d:
+            d["pu_ratio_"+direction] = np.divide(d["puweight_"+direction],d["puweight"],
+                out=np.full(n,np.nan), where=d["puweight"]!=0)
+        for typ in ("id", "iso"):
+            ratio = np.ones(n)
+            for i in (1,2):
+                key = f"{typ}_wgt_mu_{i}"
+                shifted = key+"__MuonEff"+direction
+                if shifted not in raw:
+                    ratio.fill(np.nan)
+                    break
+                d[shifted] = raw[shifted][mask]
+                ratio *= np.divide(d[shifted], d[key], out=np.full(n,np.nan), where=d[key]!=0)
+            d[typ+"_MuonEff"+direction] = ratio
+    def members(name, size):
+        if name not in d:
+            return np.zeros(n, dtype=int), np.full((n,size),np.nan)
+        x = d[name]
+        return ak.to_numpy(ak.num(x)), ak.to_numpy(ak.fill_none(ak.pad_none(x,size,clip=True),np.nan))
+    count, ps = members("PS_weights",4)
+    for i,k in enumerate(("ISR_up","FSR_up","ISR_down","FSR_down")):
+        d[k] = np.where(count==4,ps[:,i],np.nan)
+    count, sc = members("LHE_scale_weights",9)
+    central = np.where(count==9,sc[:,4],1.)
+    for name,i,j in (("LHEFac_up",5,4),("LHEFac_down",3,3),
+                     ("LHERen_up",7,6),("LHERen_down",1,1)):
+        d[name] = np.divide(np.where(count==9,sc[:,i],sc[:,j]),central,
+                            out=np.full(n,np.nan),where=np.isin(count,[8,9]) & (central!=0))
+    # LHA 325300: alpha_s 0.116 and 0.120, interpolate to +/-0.0015.
+    count, pdf = members("LHE_pdf_weights",103)
+    delta = np.divide(.375*(pdf[:,102]-pdf[:,101]),pdf[:,0],
+                      out=np.full(n,np.nan),where=(count==103)&(pdf[:,0]!=0))
+    d["alphaS_up"], d["alphaS_down"] = 1+delta, 1-delta
+    invalid = [key for key in ("alphaS_up","ISR_up","LHEFac_up","id_MuonEffup",
+               "iso_MuonEffup","id_MuonEffdown","iso_MuonEffdown")
+               if not np.isfinite(d[key]).all()]
+    if invalid:
+        print("[warning] unavailable ratios (NaN), check sample weights:", invalid, flush=True)
 
 
 def skim(args):
@@ -148,7 +163,7 @@ def skim(args):
         raise ValueError("Choose a separate output")
     started = perf_counter()
     print(f"[open] {args.input}", flush=True)
-    with input_path(args) as path, uproot.open(path) as src:
+    with uproot.open(args.input) as src:
         t = src["ntuple"]
         keys = set(t.keys())
         mc = "genWeight" in keys
@@ -190,14 +205,15 @@ def skim(args):
                 ("float", "double", "bool", "int", "unsigned int", "long", "unsigned long",
                  "int64_t", "uint64_t", "uint32_t", "int32_t", "uint8_t", "int8_t", "uint16_t", "int16_t")}
         cols -= {"qcd_unc_up", "qcd_unc_down"}
-        arrays = THEORY.copy() if mc and not quick else set()
-        if arrays and "w_perjet_variations" in keys:
+        arrays = THEORY.intersection(keys) if mc else set()
+        if mc and "w_perjet_variations" in keys:
             arrays.add("w_perjet_variations")
         cols -= {"n"+k for k in THEORY | {"w_perjet_variations"}}
         cols.update(k+s for s in shifts for k in vary)
-        if quick:
-            cols -= THEORY | {"puweight_up", "puweight_down"}
-        elif mc:
+        if mc:
+            missing_weights = (THEORY | {"puweight_up","puweight_down"}) - keys
+            if missing_weights:
+                print("[warning] missing input weights:", sorted(missing_weights), flush=True)
             cols.update(arrays)
             cols.update(k for k in keys if "__MuonEff" in k)
         n = t.num_entries
@@ -238,16 +254,10 @@ def skim(args):
                         for k in ("genWeight","puweight","IsoMu24_event_sf_approx",
                                   "id_wgt_mu_1","id_wgt_mu_2","iso_wgt_mu_1","iso_wgt_mu_2"):
                             w *= d[k]
-                        if not suffix and not quick:
+                        if not suffix:
                             for k in arrays:
                                 d[k] = ak.to_packed(a[k][mask])
-                            for direction in ("up","down"):
-                                for typ in ("id","iso"):
-                                    r = np.ones(len(w))
-                                    for i in (1,2):
-                                        k = f"{typ}_wgt_mu_{i}"
-                                        r *= raw[k+"__MuonEff"+direction][mask] / d[k]
-                                    d[typ+"_MuonEff"+direction] = r
+                            weight_variations(d, raw, mask)
                     d["eventWeight"] = w
                     missing = set(MODEL).difference(d)
                     if missing:
@@ -284,7 +294,7 @@ def parse_args(argv=None):
     p = argparse.ArgumentParser(description="Skim unscored Run 3 CROWN VBF ntuples.")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--mode", choices=["nominal", "all"], default="all",
-                      help="nominal: plots/training only. all: include MC variations and theory arrays (default).")
+                      help="Both save nominal MC weights. all also writes JES/JER trees (default).")
     mode.add_argument("--nominal-only", dest="mode", action="store_const",
                       const="nominal", help="Alias for --mode nominal")
     p.add_argument("-i","--input", required=True)
@@ -293,8 +303,6 @@ def parse_args(argv=None):
     p.add_argument("--xs-pb", type=float)
     p.add_argument("--lumi-pb", type=float)
     p.add_argument("--sumw", type=float)
-    p.add_argument("--stage-input", choices=["auto","always","never"], default="auto",
-                   help="Copy mounted input to TMPDIR before reading (auto: EOS Muon/data <=512 MiB)")
     p.add_argument("--chunksize", type=int, default=30000)
     p.add_argument("--dy-filter", choices=["pass","fail"])
     args = p.parse_args(argv)

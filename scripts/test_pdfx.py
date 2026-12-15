@@ -31,18 +31,30 @@ def test_pdfx():
         for mode in ("background","VH","ttH","ggH","VBF"):
             args = SimpleNamespace(edges=[0,.33,.66,1],pair=[(t,t)],region="SR",score="dnn_score",
                 factor=[],method="hessian",process="X",output=tmp+"/"+mode+".root",
-                alpha_step=.0015,mode=mode,nano=None if mode=="background" else [t])
+                scale_scheme="envelope", alpha_step=.0015,mode=mode,nano=None if mode=="background" else [t])
             run(args)
             with uproot.open(args.output) as f:
                 assert np.allclose(f["X_alphaSUp"].values(),2.03 if mode=="background" else 2)
-                if mode in ("ggH","VBF"):
-                    assert "X_QCDscale_XUp" not in f
-                else:
-                    assert np.allclose(f["X_QCDscale_XUp"].values(),2.2 if mode=="background" else 2)
-                    assert np.allclose(f["X_QCDscale_XDown"].values(),1.8 if mode=="background" else 2)
+                assert np.allclose(f["X_QCDscale_XUp"].values(),2.2 if mode=="background" else 2)
+                assert np.allclose(f["X_QCDscale_XDown"].values(),1.8 if mode=="background" else 2)
                 for i in [1,2]:
                     for side in ["Up","Down"]:
                         assert np.isclose(f[f"X_PDFX{i}{side}"].values().sum(),6)
+
+
+            import json
+            from lhe_sums import collect
+            args.scale_scheme = "split"
+            if mode != "background":
+                args.sums = tmp+"/sums.json"
+                with open(args.sums,"w") as cache:
+                    json.dump(collect([t]),cache)
+                args.nano = None
+            args.output = tmp+"/"+mode+"_split.root"
+            run(args)
+            with uproot.open(args.output) as f:
+                assert "X_LHEFacXUp" in f and "X_LHERenXDown" in f
+                assert "X_QCDscale_XUp" not in f
 
 
 if __name__ == "__main__":

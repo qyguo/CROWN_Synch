@@ -49,7 +49,7 @@ def test_skim():
                 args.xs_pb = 2.
                 d["w_perjet_variations"] = ak.Array([[1.,1.1]]*2)
                 d["HTXS_stage1_2_cat_pTjet30GeV"] = (205*one).astype(np.int32)
-                d.update(genWeight=-one, puweight=one, IsoMu24_event_sf_approx=.9*one)
+                d.update(genWeight=-one, puweight=one, puweight_up=one, puweight_down=one, IsoMu24_event_sf_approx=.9*one)
                 for k in JETS+["njets","w_perjet"]:
                     d[k+"__JERup"] = d[k]
                 d["is_vbf_leading__JERup"] = np.array([0,1])
@@ -59,6 +59,11 @@ def test_skim():
                             d[f"{typ}_wgt_mu_{i}"+s] = one
                 for k,n in zip(sorted(THEORY),(103,9,4)):
                     d[k] = ak.Array([[1.]*n]*2)
+                d["PS_weights"] = ak.Array([[1.1,1.2,.9,.8]]*2)
+                d["LHE_scale_weights"] = ak.Array([[1,.7,1,.6,1,1.4,1,1.3,1],
+                                                   [1,.7,1,.6,1.4,1,1.3,1]])
+                d["LHE_pdf_weights"] = ak.Array([[1.]*101+[.98,1.02]]*2)
+                d["id_wgt_mu_1__MuonEffup"] = one*1.05
             with uproot.recreate(args.input) as f:
                 f["ntuple"] = d
             skim(args)
@@ -91,10 +96,15 @@ def test_skim():
                 assert f.keys(cycle=False) == [TREE]
                 tree = f[TREE]
                 assert tree["year"].array().tolist() == [int(args.year[:4])]
-                assert not THEORY.intersection(tree.keys())
-                assert "w_perjet_variations" not in tree
+                assert set(tree.keys()) == set(ref[TREE].keys())
+                assert ("w_perjet_variations" in tree) == mc
                 assert ("w_perjet_variations" in ref[TREE]) == mc
                 assert {"cate_index", "eventWeight", *MODEL} <= set(tree.keys())
+                if mc:
+                    for branch, value in dict(id_MuonEffup=1.05, alphaS_up=1.015,
+                            alphaS_down=.985, ISR_up=1.1, FSR_down=.8, LHEFac_up=1.4,
+                            LHEFac_down=.6, LHERen_up=1.3, LHERen_down=.7).items():
+                        assert np.isclose(tree[branch].array()[0], value)
                 assert not any(k.startswith("dnn_") for k in tree.keys())
                 assert ("HTXS_stage1_2_cat_pTjet30GeV" in tree) == mc
                 for k in MODEL + ["eventWeight", "event"]:
