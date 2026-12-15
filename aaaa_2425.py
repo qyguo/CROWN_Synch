@@ -15,8 +15,14 @@ def generate(year, mode, src, dest):
         raise ValueError(f"No ROOT files in {src}")
     jobs = [(f, identify(f)) for f in files]
     data = [f for f,k in jobs if k == "data"]
-    if len(data)>1 and any(f.stem.lower() in ("data","muon","muon_"+year[2:],"muon_"+year) for f in data):
-        raise ValueError("Found merged data alongside data parts. Avoid double counting.")
+    merged = [f for f in data if f.stem.lower() in
+              ("data","muon","muon_"+year[2:],"muon_"+year)]
+    if len(merged)>1:
+        raise ValueError(f"Multiple merged data files: {merged}")
+    if merged and len(data)>1:
+        print(f"Using {merged[0].name}, skipping {len(data)-1} data parts", file=sys.stderr)
+        jobs = [(f,k) for f,k in jobs if k != "data" or f in merged]
+        data = merged
     cmds = ["#!/usr/bin/env bash", "set -euo pipefail", join(["mkdir","-p",str(dest)])]
     seen = {}
     parts = []

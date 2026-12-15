@@ -70,6 +70,26 @@ SHORT_NAMES.update({"DYto2Mu-2Jets_MLL-50_amcatnloFXFX":"DYto2Mu_50FxFx",
                     "VBFH-Hto2Mu_Par-M-125":VBF, "GluGluH-Hto2Mu_Par-M-125":GG})
 
 
+# RunIII2024Summer24 NanoAODv15 dataset prefixes.
+SHORT_NAMES.update({
+    "BBH-Hto2Mu_Par-M-125": "bbHto2Mu_M-125",
+    "GluGluZH-Zto2L-Hto2Mu_Par-M-125": "ggZHto2Mu_M-125",
+    "THQ-ctcvcp-Hto2Mu-4FS_Par-M-125": "tHQ_Hto2Mu_M-125",
+    "THW-ctcvcp-Hto2Mu-5FS_Par-M-125": "tHW_Hto2Mu_M-125",
+    "TTH-Hto2Mu_Par-M-125": "TTHto2Mu_M-125",
+    "VBF-Hto2Mu_Par-M-125": VBF,
+    "WminusH-Hto2Mu_Par-M-125": "WminusHto2Mu_M-125",
+    "WplusH-Hto2Mu_Par-M-125": "WplusHto2Mu_M-125",
+    "ZH-Hto2Mu_Par-M-125": "qqZHto2Mu_M-125",
+    "EWK-2L2J_Bin-MLL-50-MJJ-120": "EWK_LLJJ_M50",
+    "TZQB-Zto2L-4FS_Bin-MLL-30": "tZq",
+    "WWW-4F": "WWW",
+    "WWZ-4F": "WWZ",
+    "WZZ-5F": "WZZ",
+    "ZZZ-5F": "ZZZ",
+})
+
+
 def identify(path):
     s = Path(path).stem.lower()
     if s.startswith(("muon","data_")) or s in data_samples:
@@ -98,4 +118,6 @@ def output_name(path, sample):
         name += "_amcatnloFXFX"
     elif sample == "EWK_LLJJ_M105To160" and "pythia8" in s:
         name += "_pythia8"
+    elif sample == "EWK_LLJJ_M105To160" and "bin-m2mu-105to160-m2j-120" in s:
+        name += "_M2J120_madgraph"
     return name+".root"
