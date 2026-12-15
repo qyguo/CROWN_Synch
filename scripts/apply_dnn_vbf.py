@@ -190,7 +190,9 @@ path[3] = "/eos/user/z/zhangxu/sharing/hmm/skimmed_ntuples/2023BPix_ggHVBF/"
 #path[5] = "/eos/user/h/hakou/Hmumu_Share/qguo/2025/skimmed_ntuples/SRSB_noJetHornVeto/"
 #path[4] = "/eos/user/h/hakou/Hmumu_Share/qguo/2024_v5_SRSB/skimmed_ntuples/SRSB_Nor/"
 #path[5] = "/eos/user/h/hakou/Hmumu_Share/qguo/2025_v5_SRSB_v2/skimmed_ntuples/SRSB_Nor/"
-path[4] = "/eos/user/h/hakou/Hmumu_Share/qguo/2024_v5_SRSB/skimmed_ntuples/SRSB/"
+#path[4] = "/eos/user/h/hakou/Hmumu_Share/qguo/2024_v5_SRSB/skimmed_ntuples/SRSB/"
+#path[4] = "/eos/home-d/dongl/share/qguo/vbfhmm/2024_v1_VetoEvents/skimmed_ntuples/SRSB_all/"
+path[4] = "/eos/home-d/dongl/share/qguo/vbfhmm/2024_v1/skimmed_ntuples/SRSB_all/"
 #path[5] = "/eos/user/h/hakou/Hmumu_Share/qguo/2025_v5_SRSB_v2/skimmed_ntuples/SRSB/"
 # Horn Kept
 path[5] = "/eos/user/q/qguo/vbfhmm/2025_Horn/skimmed_ntuples/SRSB/"
@@ -242,6 +244,7 @@ samples_by_path = {
         "vh_hmm": "VHToMuMu_M125.root",
         "tth_hmm": "TTHto2Mu_M-125.root",
         "rare_hmm": "rareHToMuMu_M125.root",
+        "VBFHto2Mu_M-125_herwig": "VBFHto2Mu_M-125_herwig.root",
     },
     1: {
         #"data": "data.root",
@@ -268,7 +271,8 @@ samples_by_path = {
         #"vh_hmm": "VHToMuMu_M125.root",
         #"tth_hmm": "TTHto2Mu_M-125.root",
         #"rare_hmm": "rareHToMuMu_M125.root",
-        "vbf_hmm_herwig": "VBFHto2Mu_M-125_powheg_herwig_2022EE.root",
+        #"vbf_hmm_herwig": "VBFHto2Mu_M-125_powheg_herwig_2022EE.root",
+        "VBFHto2Mu_M-125_herwig": "VBFHto2Mu_M-125_herwig.root",
     },
     2: {
         #"data": "data.root",
@@ -295,6 +299,7 @@ samples_by_path = {
         "vh_hmm": "VHToMuMu_M125.root",
         "tth_hmm": "TTHto2Mu_M-125.root",
         "rare_hmm": "rareHToMuMu_M125.root",
+        "VBFHto2Mu_M-125_herwig": "VBFHto2Mu_M-125_herwig.root",
     },
     3: {
         #"data": "data.root",
@@ -321,32 +326,34 @@ samples_by_path = {
         "vh_hmm": "VHToMuMu_M125.root",
         "tth_hmm": "TTHto2Mu_M-125.root",
         "rare_hmm": "rareHToMuMu_M125.root",
+        "VBFHto2Mu_M-125_herwig": "VBFHto2Mu_M-125_herwig.root",
     },
     4: {
-        #"data": "data.root",
-        #"dy_inc": "DY_105To160.root",
-        #"dy_inc_fail": "DY_105To160_Inc_failvbffilter.root",
-        #"dy_vbffilter": "DY_105To160_Fil-VBF_passvbffilter.root",
-        #"ewk_zjj": "EWK_LLJJ_M105To160.root",
-        #"ewk_zjj_pythia": "EWK_2Mu2J_105to160_pythia.root",
-        #"TTTo2L2Nu": "TTTo2L2Nu.root",
-        #"vbf_hmm": "VBFHToMuMu_M125.root",
-        #"ggh_hmm": "GluGluHToMuMu_M125.root",
-        #"WWTo2L2Nu": "WWTo2L2Nu.root",
-        #"WWW": "WWW.root",
-        #"WWZ": "WWZ.root",
-        #"WZTo2L2Q": "WZTo2L2Q.root",
-        #"WZTo3LNu": "WZTo3LNu.root",
-        #"WZZ": "WZZ.root",
-        #"ZZTo2L2Nu": "ZZTo2L2Nu.root",
-        #"ZZTo2L2Q": "ZZTo2L2Q.root",
-        #"ZZTo4L": "ZZTo4L.root",
-        #"ZZZ": "ZZZ.root",
-        #"ST_tW_antitop": "ST_tW_antitop.root",
-        #"ST_tW_top": "ST_tW_top.root",
+        "data": "data.root",
+        "dy_inc": "DY_105To160.root",
+        "dy_inc_fail": "DY_105To160_Inc_failvbffilter.root",
+        "dy_vbffilter": "DY_105To160_Fil-VBF_passvbffilter.root",
+        "ewk_zjj": "EWK_LLJJ_M105To160.root",
+        "ewk_zjj_pythia": "EWK_2Mu2J_105to160_pythia.root",
+        "TTTo2L2Nu": "TTTo2L2Nu.root",
+        "vbf_hmm": "VBFHToMuMu_M125.root",
+        "ggh_hmm": "GluGluHToMuMu_M125.root",
+        "WWTo2L2Nu": "WWTo2L2Nu.root",
+        "WWW": "WWW.root",
+        "WWZ": "WWZ.root",
+        "WZTo2L2Q": "WZTo2L2Q.root",
+        "WZTo3LNu": "WZTo3LNu.root",
+        "WZZ": "WZZ.root",
+        "ZZTo2L2Nu": "ZZTo2L2Nu.root",
+        "ZZTo2L2Q": "ZZTo2L2Q.root",
+        "ZZTo4L": "ZZTo4L.root",
+        "ZZZ": "ZZZ.root",
+        "ST_tW_antitop": "ST_tW_antitop.root",
+        "ST_tW_top": "ST_tW_top.root",
         "vh_hmm": "VHToMuMu_M125.root",
         "tth_hmm": "TTHto2Mu_M-125.root",
         "rare_hmm": "rareHToMuMu_M125.root",
+        "VBFHto2Mu_M-125_herwig": "VBFHto2Mu_M-125_herwig.root",
     },
     5: {
         "data": "data.root",
@@ -373,6 +380,7 @@ samples_by_path = {
         #"vh_hmm": "VHToMuMu_M125.root",
         "tth_hmm": "TTHto2Mu_M-125.root",
         "rare_hmm": "rareHToMuMu_M125.root",
+        "VBFHto2Mu_M-125_herwig": "VBFHto2Mu_M-125_herwig.root",
     },
     6: {
         #"data": "data.root",
@@ -400,6 +408,7 @@ samples_by_path = {
         #"vh_hmm": "VHToMuMu_M125.root",
         #"tth_hmm": "TTHto2Mu_M-125.root",
         #"rare_hmm": "rareHToMuMu_M125.root",
+        "VBFHto2Mu_M-125_herwig": "VBFHto2Mu_M-125_herwig.root",
     },
 }
 
@@ -1303,6 +1312,7 @@ def assign_application_folds(
         label,
         population_size,
     ):
+        allow_hash_here = allow_hash_for_training or (is_data and label == "SB domain")
         mapped, used = exact_match_fold_map(
             df_part,
             fold_map,
@@ -1334,7 +1344,7 @@ def assign_application_folds(
                 return
 
             if (
-                not allow_hash_for_training
+                not allow_hash_here
                 and not small_unmatched_tail_is_allowed(
                     n_missing,
                     population_size,
@@ -1364,7 +1374,7 @@ def assign_application_folds(
 
         n_missing = len(df_part)
         if (
-            not allow_hash_for_training
+            not allow_hash_here
             and not small_unmatched_tail_is_allowed(
                 n_missing,
                 population_size,
