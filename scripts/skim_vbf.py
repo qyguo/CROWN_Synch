@@ -131,28 +131,31 @@ def skim(args):
             norm = args.xs_pb * args.lumi_pb / float(sw)
         elif args.xs_pb is not None or args.dy_filter:
             raise ValueError("Expected MC but genWeight missing")
-        quick = getattr(args, "nominal_only", False)
-        shifts = [] if quick else sorted(k[len("is_vbf_leading"):] for k in keys if k.startswith("is_vbf_leading__"))
+        quick = args.mode == "nominal"
+        shifts = [] if quick or not mc else sorted(k[len("is_vbf_leading"):] for k in keys if k.startswith("is_vbf_leading__"))
         if mc and not quick and not shifts:
             raise ValueError("Missing shifted VBF flags, check baseline input")
         vary = JETS + ["njets", "is_vbf_leading", "w_perjet"]
-        cols = {k for k in keys if not k.startswith("fsrPhoton_") and "__" not in k and t[k].typename in
+        cols = {k for k in keys if not k.startswith(("fsrPhoton_", "dnn_")) and "__" not in k and t[k].typename in
                 ("float", "double", "bool", "int", "unsigned int", "long", "unsigned long",
                  "int64_t", "uint64_t", "uint32_t", "int32_t", "uint8_t", "int8_t", "uint16_t", "int16_t")}
         cols -= {"qcd_unc_up", "qcd_unc_down"}
-        cols -= {"n"+k for k in THEORY}
+        arrays = THEORY.copy() if mc and not quick else set()
+        if arrays and "w_perjet_variations" in keys:
+            arrays.add("w_perjet_variations")
+        cols -= {"n"+k for k in THEORY | {"w_perjet_variations"}}
         cols.update(k+s for s in shifts for k in vary)
         if quick:
             cols -= THEORY | {"puweight_up", "puweight_down"}
         elif mc:
-            cols.update(THEORY)
+            cols.update(arrays)
             cols.update(k for k in keys if "__MuonEff" in k)
         print("MC", mc, "normalization", norm, "jet shifts", len(shifts))
         with uproot.recreate(args.output) as out:
             for start in range(0, max(1, t.num_entries), args.chunksize):
                 a = t.arrays(sorted(cols), entry_start=start, entry_stop=start+args.chunksize,
                              library="ak", how=dict)
-                raw = {k: ak.to_numpy(v) for k,v in a.items() if k not in THEORY}
+                raw = {k: ak.to_numpy(v) for k,v in a.items() if k not in arrays}
                 mass = raw["dimuon_fsr_kit_bsc_mass"]
                 base = (raw["trg_single_mu24"] == 1) & (mass >= 110) & (mass <= 150)
                 if args.dy_filter:
@@ -175,7 +178,7 @@ def skim(args):
                                   "id_wgt_mu_1","id_wgt_mu_2","iso_wgt_mu_1","iso_wgt_mu_2"):
                             w *= d[k]
                         if not suffix and not quick:
-                            for k in THEORY:
+                            for k in arrays:
                                 d[k] = ak.to_packed(a[k][mask])
                             for direction in ("up","down"):
                                 for typ in ("id","iso"):
@@ -199,26 +202,31 @@ def skim(args):
                         out.mktree(name, {k: v.type.content if isinstance(v, ak.Array) else v.dtype
                                           for k,v in d.items()})
                     if len(w):
-                        for key in THEORY.intersection(d):
+                        for key in arrays.intersection(d):
                             d["n"+key] = ak.to_numpy(ak.num(d[key])).astype(np.int32)
                         out[name].extend(d)
 
 
-if __name__ == "__main__":
-    import sys
-    if sys.argv[1:2] == ["pdfx"]:
-        from pdfx import main
-        main(sys.argv[2:])
-        sys.exit(0)
-    p = argparse.ArgumentParser()
+def parse_args(argv=None):
+    p = argparse.ArgumentParser(description="Skim unscored 2024 CROWN VBF ntuples.")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--mode", choices=["nominal", "all"], default="all",
+                      help="nominal: plots/training only. all: include MC variations and theory arrays (default).")
+    mode.add_argument("--nominal-only", dest="mode", action="store_const",
+                      const="nominal", help="Alias for --mode nominal")
     p.add_argument("-i","--input", required=True)
     p.add_argument("-o","--output", required=True)
     p.add_argument("-y","--year", choices=["2024"], default="2024")
     p.add_argument("--xs-pb", type=float)
     p.add_argument("--lumi-pb", type=float, default=109820.)
     p.add_argument("--sumw", type=float)
-    p.add_argument("--nominal-only", action="store_true",
-                   help="Fast plotting skim: skip jet shifts, LHE/PS arrays and SF variations")
     p.add_argument("--chunksize", type=int, default=30000)
     p.add_argument("--dy-filter", choices=["pass","fail"])
-    skim(p.parse_args())
+    args = p.parse_args(argv)
+    if args.chunksize <= 0:
+        p.error("--chunksize must be positive")
+    return args
+
+
+if __name__ == "__main__":
+    skim(parse_args())

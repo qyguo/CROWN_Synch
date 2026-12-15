@@ -4,6 +4,11 @@ from skim_vbf import *
 
 
 def test_skim():
+    cli = ["-i", "in.root", "-o", "out.root"]
+    assert parse_args(cli).mode == "all"
+    assert parse_args(cli + ["--nominal-only"]).mode == "nominal"
+    for mode in ("nominal", "all"):
+        assert parse_args(cli + ["--mode",mode]).mode == mode
     a = np.array([[5.],[3.],[0.],[4.]])
     b = np.array([[5.],[0.],[4.],[-3.]])
     phi, cos = angles(a,b,np.array([-1]))
@@ -34,9 +39,10 @@ def test_skim():
         assert categories(dict(d,nmuon_VHttH_extra=one)).tolist() == [3,2]
         assert categories(d).tolist() == [3,4]
         for mc in (False,True):
-            args.nominal_only = False
+            args.mode = "all"
             if mc:
                 args.xs_pb = 2.
+                d["w_perjet_variations"] = ak.Array([[1.,1.1]]*2)
                 d["HTXS_stage1_2_cat_pTjet30GeV"] = (205*one).astype(np.int32)
                 d.update(genWeight=-one, puweight=one, IsoMu24_event_sf_approx=.9*one)
                 for k in JETS+["njets","w_perjet"]:
@@ -71,7 +77,7 @@ def test_skim():
                     assert len(f[TREE]["LHE_pdf_weights"].array()[0]) == 103
 
 
-            args.nominal_only = True
+            args.mode = "nominal"
             full = args.output
             args.output = tmp+"/quick.root"
             skim(args)
@@ -79,6 +85,10 @@ def test_skim():
                 assert f.keys(cycle=False) == [TREE]
                 tree = f[TREE]
                 assert not THEORY.intersection(tree.keys())
+                assert "w_perjet_variations" not in tree
+                assert ("w_perjet_variations" in ref[TREE]) == mc
+                assert {"cate_index", "eventWeight", *MODEL} <= set(tree.keys())
+                assert not any(k.startswith("dnn_") for k in tree.keys())
                 assert ("HTXS_stage1_2_cat_pTjet30GeV" in tree) == mc
                 for k in MODEL + ["eventWeight", "event"]:
                     np.testing.assert_array_equal(tree[k].array(library="np"),
