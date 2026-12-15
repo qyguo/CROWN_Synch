@@ -127,6 +127,8 @@ TriggerObject_phi = NanoAODQuantity("TrigObj_phi")
 TriggerObject_id = NanoAODQuantity("TrigObj_id")
 
 ## HTXS quantities
+HTXS_Mjj = NanoAODQuantity("HTXS_Mjj")
+HTXS_ptHjj = NanoAODQuantity("HTXS_ptHjj")
 HTXS_Higgs_pt = NanoAODQuantity("HTXS_Higgs_pt")
 HTXS_Higgs_y = NanoAODQuantity("HTXS_Higgs_y")
 HTXS_njets30 = NanoAODQuantity("HTXS_njets30")

@@ -1702,6 +1702,20 @@ def build_config(
 
     # Finalize and validate the configuration
     #########################
+    # Truth labels for nominal ggH/VBF templates, independent of reco shifts.
+    if sample in ("gghmm", "vbfhmm"):
+        configuration.add_outputs("vbfhmm", [
+            nanoAOD.HTXS_stage1_2_cat_pTjet30GeV,
+            nanoAOD.HTXS_stage1_2_fine_cat_pTjet30GeV,
+            nanoAOD.HTXS_njets30,
+            nanoAOD.HTXS_Higgs_pt,
+            nanoAOD.HTXS_Higgs_y,
+            nanoAOD.HTXS_Mjj,
+            nanoAOD.HTXS_ptHjj,
+            nanoAOD.HTXS_stage_0,
+            nanoAOD.HTXS_stage_1_pTjet30,
+        ])
+
     configuration.optimize()
     configuration.validate()
     configuration.report()

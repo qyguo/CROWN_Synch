@@ -27,6 +27,19 @@ def check(directory, config, sample):
     assert code.count("FilterJetMapEvents(") == int(config.endswith("_veto_events"))
     snapshot, = [line for line in code.splitlines() if 'Snapshot("ntuple"' in line]
     columns = set(re.findall(r'"([^"]+)"', snapshot))
+    truth = {
+        "HTXS_stage1_2_cat_pTjet30GeV",
+        "HTXS_stage1_2_fine_cat_pTjet30GeV",
+        "HTXS_njets30",
+        "HTXS_Higgs_pt",
+        "HTXS_Higgs_y",
+        "HTXS_Mjj",
+        "HTXS_ptHjj",
+        "HTXS_stage_0",
+        "HTXS_stage_1_pTjet30",
+    }
+    assert {k for k in columns if k.startswith("HTXS_")} == (
+        truth if sample in ("gghmm", "vbfhmm") else set())
     assert {"mu1_rawpT", "mu2_raw_mass", "dimuon_fsr_kit_bsc_mass",
             "nmuon_VHttH_extra", "nelectron_VHttH_extra"} <= columns
     assert ("mu1_bsc_pt" in columns) == (not baseline)
@@ -101,5 +114,5 @@ def check(directory, config, sample):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         for config in ("SRSB_sync_v8", "baseline_vbf_srsb", "baseline_vbf_srsb_veto_events"):
-            for sample in ("data", "dyjets", "wjets", "vbfhmm"):
+            for sample in ("data", "dyjets", "wjets", "gghmm", "vbfhmm"):
                 check(Path(tmp), "vbfhmm_config_run3_" + config, sample)
