@@ -1,5 +1,8 @@
 """Skim CROWN baseline_vbf_srsb with Uproot 5."""
 import argparse
+import shutil
+import tempfile
+from contextlib import contextmanager
 from time import perf_counter
 from samples_vbf import identify, LUMI, XS, FILTER, canonical_year, SOURCE_YEAR
 from pathlib import Path
@@ -114,12 +117,38 @@ def decorate(d):
 
 
 
+@contextmanager
+def input_path(args):
+    """Read small merged EOS data sequentially once, then seek on local disk."""
+    path = Path(args.input)
+    policy = getattr(args, "stage_input", "auto")
+    auto = (policy == "auto" and str(path).startswith("/eos/")
+            and path.name.lower().startswith(("muon", "data"))
+            and path.stat().st_size <= 512 * 1024**2)
+    if not auto and policy != "always":
+        yield args.input
+        return
+    size = path.stat().st_size
+    with tempfile.TemporaryDirectory(prefix="skim_vbf_") as tmp:
+        if shutil.disk_usage(tmp).free < size + 64 * 1024**2:
+            raise OSError("Insufficient scratch space. Set TMPDIR or use --stage-input never")
+        local = Path(tmp)/path.name
+        print(f"[stage] copying {size/1024**2:.1f} MiB to {local}", flush=True)
+        start = perf_counter()
+        with path.open("rb") as src, local.open("wb") as dst:
+            shutil.copyfileobj(src, dst, length=4 * 1024**2)
+        if local.stat().st_size != size:
+            raise OSError("Incomplete input copy")
+        print(f"[stage] ready in {perf_counter()-start:.2f}s", flush=True)
+        yield local
+
+
 def skim(args):
     if Path(args.input).resolve() == Path(args.output).resolve():
         raise ValueError("Choose a separate output")
     started = perf_counter()
     print(f"[open] {args.input}", flush=True)
-    with uproot.open(args.input) as src:
+    with input_path(args) as path, uproot.open(path) as src:
         t = src["ntuple"]
         keys = set(t.keys())
         mc = "genWeight" in keys
@@ -264,6 +293,8 @@ def parse_args(argv=None):
     p.add_argument("--xs-pb", type=float)
     p.add_argument("--lumi-pb", type=float)
     p.add_argument("--sumw", type=float)
+    p.add_argument("--stage-input", choices=["auto","always","never"], default="auto",
+                   help="Copy mounted input to TMPDIR before reading (auto: EOS Muon/data <=512 MiB)")
     p.add_argument("--chunksize", type=int, default=30000)
     p.add_argument("--dy-filter", choices=["pass","fail"])
     args = p.parse_args(argv)
