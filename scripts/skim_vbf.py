@@ -1,5 +1,6 @@
-"""Skim CROWN baseline_vbf_srsb (2024) with Uproot 5."""
+"""Skim CROWN baseline_vbf_srsb with Uproot 5."""
 import argparse
+from samples_vbf import identify, LUMI, XS, FILTER
 from pathlib import Path
 import awkward as ak
 import numpy as np
@@ -120,15 +121,32 @@ def skim(args):
         keys = set(t.keys())
         mc = "genWeight" in keys
         norm = 1.
+        try:
+            key = identify(args.input)
+        except ValueError:
+            if mc and args.xs_pb is None:
+                raise
+            key = None
+        if key and mc != (key != "data"):
+            raise ValueError(f"{key} disagrees with presence of genWeight")
         if mc:
-            if args.xs_pb is None:
-                raise ValueError("MC requires --xs-pb (including branching fraction)")
+            xs = XS[key] if args.xs_pb is None else args.xs_pb
+            lumi = LUMI[args.year] if args.lumi_pb is None else args.lumi_pb
+            if not (0 < xs < np.inf and 0 < lumi < np.inf):
+                raise ValueError("Check cross section and luminosity")
+            if key in FILTER:
+                if args.dy_filter and args.dy_filter != FILTER[key]:
+                    raise ValueError("Conflicting DY filter")
+                args.dy_filter = FILTER[key]
+            if args.dy_filter and "genvbffilter_flag" not in keys:
+                raise ValueError("Missing genvbffilter_flag")
+            print(key, "xs_pb", xs, "lumi_pb", lumi, "DY filter", args.dy_filter)
             sw = args.sumw
             if sw is None:
                 sw = src["conditions"]["genEventSumw"].array(library="np").sum()
             if not np.isfinite(sw) or not sw:
                 raise ValueError("Invalid sum of generator weights")
-            norm = args.xs_pb * args.lumi_pb / float(sw)
+            norm = xs * lumi / float(sw)
         elif args.xs_pb is not None or args.dy_filter:
             raise ValueError("Expected MC but genWeight missing")
         quick = args.mode == "nominal"
@@ -171,7 +189,7 @@ def skim(args):
                     decorate(d)
                     w = np.full(mask.sum(), norm)
                     d["weight"] = w.copy()
-                    d["year"] = np.full(len(w), 2024, np.int32)
+                    d["year"] = np.full(len(w), int(args.year), np.int32)
                     d["isMC"] = np.full(len(w), int(mc), np.int32)
                     if mc:
                         for k in ("genWeight","puweight","IsoMu24_event_sf_approx",
@@ -208,7 +226,7 @@ def skim(args):
 
 
 def parse_args(argv=None):
-    p = argparse.ArgumentParser(description="Skim unscored 2024 CROWN VBF ntuples.")
+    p = argparse.ArgumentParser(description="Skim unscored Run 3 CROWN VBF ntuples.")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--mode", choices=["nominal", "all"], default="all",
                       help="nominal: plots/training only. all: include MC variations and theory arrays (default).")
@@ -216,9 +234,9 @@ def parse_args(argv=None):
                       const="nominal", help="Alias for --mode nominal")
     p.add_argument("-i","--input", required=True)
     p.add_argument("-o","--output", required=True)
-    p.add_argument("-y","--year", choices=["2024"], default="2024")
+    p.add_argument("-y","--year", choices=LUMI, required=True)
     p.add_argument("--xs-pb", type=float)
-    p.add_argument("--lumi-pb", type=float, default=109820.)
+    p.add_argument("--lumi-pb", type=float)
     p.add_argument("--sumw", type=float)
     p.add_argument("--chunksize", type=int, default=30000)
     p.add_argument("--dy-filter", choices=["pass","fail"])

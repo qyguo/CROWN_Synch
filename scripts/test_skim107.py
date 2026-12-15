@@ -4,7 +4,7 @@ from skim_vbf import *
 
 
 def test_skim():
-    cli = ["-i", "in.root", "-o", "out.root"]
+    cli = ["-y","2025","-i", "in.root", "-o", "out.root"]
     assert parse_args(cli).mode == "all"
     assert parse_args(cli + ["--nominal-only"]).mode == "nominal"
     for mode in ("nominal", "all"):
@@ -15,7 +15,7 @@ def test_skim():
     assert np.allclose(angles(b,a,np.array([1])), (phi,cos))
     assert np.isclose(cos[0], 70/np.sqrt(74*99))
     with tempfile.TemporaryDirectory() as tmp:
-        args = SimpleNamespace(input=tmp+"/in.root",output=tmp+"/out.root",chunksize=1,
+        args = SimpleNamespace(year="2025",input=tmp+"/in.root",output=tmp+"/out.root",chunksize=1,
                                xs_pb=None,lumi_pb=1.,sumw=1.,dy_filter=None)
         one = np.ones(2)
         d = {k:one for k in JETS}
@@ -84,6 +84,7 @@ def test_skim():
             with uproot.open(full) as ref, uproot.open(args.output) as f:
                 assert f.keys(cycle=False) == [TREE]
                 tree = f[TREE]
+                assert tree["year"].array().tolist() == [2025]
                 assert not THEORY.intersection(tree.keys())
                 assert "w_perjet_variations" not in tree
                 assert ("w_perjet_variations" in ref[TREE]) == mc
