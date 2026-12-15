@@ -131,8 +131,9 @@ def skim(args):
             norm = args.xs_pb * args.lumi_pb / float(sw)
         elif args.xs_pb is not None or args.dy_filter:
             raise ValueError("Expected MC but genWeight missing")
-        shifts = sorted(k[len("is_vbf_leading"):] for k in keys if k.startswith("is_vbf_leading__"))
-        if mc and not shifts:
+        quick = getattr(args, "nominal_only", False)
+        shifts = [] if quick else sorted(k[len("is_vbf_leading"):] for k in keys if k.startswith("is_vbf_leading__"))
+        if mc and not quick and not shifts:
             raise ValueError("Missing shifted VBF flags, check baseline input")
         vary = JETS + ["njets", "is_vbf_leading", "w_perjet"]
         cols = {k for k in keys if not k.startswith("fsrPhoton_") and "__" not in k and t[k].typename in
@@ -141,7 +142,9 @@ def skim(args):
         cols -= {"qcd_unc_up", "qcd_unc_down"}
         cols -= {"n"+k for k in THEORY}
         cols.update(k+s for s in shifts for k in vary)
-        if mc:
+        if quick:
+            cols -= THEORY | {"puweight_up", "puweight_down"}
+        elif mc:
             cols.update(THEORY)
             cols.update(k for k in keys if "__MuonEff" in k)
         print("MC", mc, "normalization", norm, "jet shifts", len(shifts))
@@ -171,7 +174,7 @@ def skim(args):
                         for k in ("genWeight","puweight","IsoMu24_event_sf_approx",
                                   "id_wgt_mu_1","id_wgt_mu_2","iso_wgt_mu_1","iso_wgt_mu_2"):
                             w *= d[k]
-                        if not suffix:
+                        if not suffix and not quick:
                             for k in THEORY:
                                 d[k] = ak.to_packed(a[k][mask])
                             for direction in ("up","down"):
@@ -214,6 +217,8 @@ if __name__ == "__main__":
     p.add_argument("--xs-pb", type=float)
     p.add_argument("--lumi-pb", type=float, default=109820.)
     p.add_argument("--sumw", type=float)
+    p.add_argument("--nominal-only", action="store_true",
+                   help="Fast plotting skim: skip jet shifts, LHE/PS arrays and SF variations")
     p.add_argument("--chunksize", type=int, default=30000)
     p.add_argument("--dy-filter", choices=["pass","fail"])
     skim(p.parse_args())

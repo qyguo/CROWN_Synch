@@ -34,8 +34,10 @@ def test_skim():
         assert categories(dict(d,nmuon_VHttH_extra=one)).tolist() == [3,2]
         assert categories(d).tolist() == [3,4]
         for mc in (False,True):
+            args.nominal_only = False
             if mc:
                 args.xs_pb = 2.
+                d["HTXS_stage1_2_cat_pTjet30GeV"] = (205*one).astype(np.int32)
                 d.update(genWeight=-one, puweight=one, IsoMu24_event_sf_approx=.9*one)
                 for k in JETS+["njets","w_perjet"]:
                     d[k+"__JERup"] = d[k]
@@ -67,6 +69,21 @@ def test_skim():
                 if mc:
                     assert f[TREE+"__JERup"]["event"].array().tolist() == [2]
                     assert len(f[TREE]["LHE_pdf_weights"].array()[0]) == 103
+
+
+            args.nominal_only = True
+            full = args.output
+            args.output = tmp+"/quick.root"
+            skim(args)
+            with uproot.open(full) as ref, uproot.open(args.output) as f:
+                assert f.keys(cycle=False) == [TREE]
+                tree = f[TREE]
+                assert not THEORY.intersection(tree.keys())
+                assert ("HTXS_stage1_2_cat_pTjet30GeV" in tree) == mc
+                for k in MODEL + ["eventWeight", "event"]:
+                    np.testing.assert_array_equal(tree[k].array(library="np"),
+                                                  ref[TREE][k].array(library="np"))
+            args.output = full
 
 
 if __name__ == "__main__":
