@@ -3,7 +3,7 @@ import sys
 import argparse
 from pathlib import Path
 from shlex import join
-from scripts.samples_vbf import identify, output_name, LUMI, XS, FILTER
+from scripts.samples_vbf import identify, output_name, LUMI, XS, FILTER, canonical_year
 
 
 def generate(year, mode, src, dest):
@@ -42,7 +42,7 @@ def generate(year, mode, src, dest):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("-y","--year",choices=LUMI,required=True)
+    p.add_argument("-y","--year",type=canonical_year, choices=LUMI,required=True)
     p.add_argument("-i","--input-dir",type=Path)
     p.add_argument("-o","--output-dir",type=Path)
     p.add_argument("--mode",choices=["nominal","all"],default="nominal")

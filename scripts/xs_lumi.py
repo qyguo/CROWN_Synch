@@ -6,10 +6,23 @@ Signal values already include H -> mu mu. Data has unit weight.
 
 # Integrated luminosity [pb^-1]
 LUMI = {
+    "2022": 7990.0,
+    "2022EE": 26680.0,
+    "2023": 17960.0,
+    "2023BPix": 9680.0,
     "2024": 109820.0,
     "2025": 110840.0,
     "2026": 25950.0,
 }
+
+# Legacy DNN era labels. The year branch retains the calendar year.
+SOURCE_YEAR = {era: int(era[:4]) for era in LUMI}
+SOURCE_YEAR.update({"2022EE": -2022, "2023BPix": -2023})
+
+
+def canonical_year(value):
+    return {era[2:].lower(): era for era in LUMI}.get(value.lower(), value)
+
 
 # Background cross sections [pb], migrated from Background_22EE
 XS_BKG = {

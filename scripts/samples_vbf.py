@@ -5,9 +5,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from Datasets.Hmumu.Data_26 import data_samples
 
 if __package__:
-    from .xs_lumi import LUMI, XS
+    from .xs_lumi import LUMI, XS, SOURCE_YEAR, canonical_year
 else:
-    from xs_lumi import LUMI, XS
+    from xs_lumi import LUMI, XS, SOURCE_YEAR, canonical_year
 
 SHORT_NAMES = {
     "DYto2Mu-2Jets_MLL-105To160_": "DY_105To160",

@@ -9,6 +9,10 @@ def test_skim():
     assert parse_args(cli + ["--nominal-only"]).mode == "nominal"
     for mode in ("nominal", "all"):
         assert parse_args(cli + ["--mode",mode]).mode == mode
+    for alias, era, lumi, label in [("22", "2022", 7990, 2022), ("22EE", "2022EE", 26680, -2022),
+                                    ("23", "2023", 17960, 2023), ("23BPix", "2023BPix", 9680, -2023)]:
+        assert parse_args(["-i","in","-o","out","-y",alias]).year == era
+        assert LUMI[era] == lumi and SOURCE_YEAR[era] == label
     a = np.array([[5.],[3.],[0.],[4.]])
     b = np.array([[5.],[0.],[4.],[-3.]])
     phi, cos = angles(a,b,np.array([-1]))
@@ -39,6 +43,7 @@ def test_skim():
         assert categories(dict(d,nmuon_VHttH_extra=one)).tolist() == [3,2]
         assert categories(d).tolist() == [3,4]
         for mc in (False,True):
+            args.year = "2022EE" if mc else "2023BPix"
             args.mode = "all"
             if mc:
                 args.xs_pb = 2.
@@ -63,6 +68,7 @@ def test_skim():
                 for name in ([TREE,TREE+"__JERup"] if mc else [TREE]):
                     tree = f[name]
                     assert ("nbjets_medium" in tree) == (name == TREE)
+                    assert tree["source_year"].array().tolist() == [SOURCE_YEAR[args.year]]
                     assert set(MODEL) <= set(tree.keys())
                     if name != TREE:
                         assert set(tree.keys()) == set(SHIFT_KEEP)
@@ -84,7 +90,7 @@ def test_skim():
             with uproot.open(full) as ref, uproot.open(args.output) as f:
                 assert f.keys(cycle=False) == [TREE]
                 tree = f[TREE]
-                assert tree["year"].array().tolist() == [2025]
+                assert tree["year"].array().tolist() == [int(args.year[:4])]
                 assert not THEORY.intersection(tree.keys())
                 assert "w_perjet_variations" not in tree
                 assert ("w_perjet_variations" in ref[TREE]) == mc

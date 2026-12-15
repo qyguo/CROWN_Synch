@@ -1,6 +1,6 @@
 """Skim CROWN baseline_vbf_srsb with Uproot 5."""
 import argparse
-from samples_vbf import identify, LUMI, XS, FILTER
+from samples_vbf import identify, LUMI, XS, FILTER, canonical_year, SOURCE_YEAR
 from pathlib import Path
 import awkward as ak
 import numpy as np
@@ -19,7 +19,7 @@ min_delta_eta_dimu_jets diMufsr_kit_BSC_pt diMufsr_kit_BSC_eta
 log_diMufsr_kit_BSC_pt jet1_pt jet1_eta jet1_phi jet2_pt jet2_eta jet2_phi
 """.split()
 SHIFT_KEEP = MODEL + """
-run lumi event year isMC cate_index is_vbf_leading trg_single_mu24
+run lumi event year source_year isMC cate_index is_vbf_leading trg_single_mu24
 njets nmuons nelectrons jet1_mass jet2_mass eventWeight weight
 w_perjet w_DY w_wjets
 """.split()
@@ -189,7 +189,8 @@ def skim(args):
                     decorate(d)
                     w = np.full(mask.sum(), norm)
                     d["weight"] = w.copy()
-                    d["year"] = np.full(len(w), int(args.year), np.int32)
+                    d["year"] = np.full(len(w), int(args.year[:4]), np.int32)
+                    d["source_year"] = np.full(len(w), SOURCE_YEAR[args.year], np.int32)
                     d["isMC"] = np.full(len(w), int(mc), np.int32)
                     if mc:
                         for k in ("genWeight","puweight","IsoMu24_event_sf_approx",
@@ -212,7 +213,7 @@ def skim(args):
                     if suffix:
                         # Keep each migration self-contained, never substitute nominal b counts.
                         d = {k: d[k] for k in SHIFT_KEEP}
-                        for k in ("genvbffilter_flag", "source_year"):
+                        for k in ("genvbffilter_flag",):
                             if k in raw:
                                 d[k] = raw[k][mask]
                     name = TREE+suffix
@@ -234,7 +235,7 @@ def parse_args(argv=None):
                       const="nominal", help="Alias for --mode nominal")
     p.add_argument("-i","--input", required=True)
     p.add_argument("-o","--output", required=True)
-    p.add_argument("-y","--year", choices=LUMI, required=True)
+    p.add_argument("-y","--year", type=canonical_year, choices=LUMI, required=True)
     p.add_argument("--xs-pb", type=float)
     p.add_argument("--lumi-pb", type=float)
     p.add_argument("--sumw", type=float)
