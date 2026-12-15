@@ -2,12 +2,13 @@
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from Datasets.Hmumu.Background_22EE import xs_bkg
-from Datasets.Hmumu.HToMumu_26 import xs_sig
 from Datasets.Hmumu.Data_26 import data_samples
 
-LUMI = {"2024":109820., "2025":110840., "2026":25950.}
-XS = {**xs_bkg, **xs_sig}
+if __package__:
+    from .xs_lumi import LUMI, XS
+else:
+    from xs_lumi import LUMI, XS
+
 SHORT_NAMES = {
     "DYto2Mu-2Jets_MLL-105To160_": "DY_105To160",
     "EWK_2L2J_":                    "EWK_LLJJ_M50",
