@@ -4,10 +4,10 @@
       "data"
     ],
     "qqH_hmm": [
-      "VBFHToMuMu_M125"
+      "VBFHToMuMu_M125_HTXS"
     ],
     "ggH_hmm": [
-      "GluGluHToMuMu_M125"
+      "GluGluHToMuMu_M125_HTXS"
     ],
     "vh_hmm": [
       "VHToMuMu_M125"
@@ -50,24 +50,24 @@
     ],
     "EWKZ": [
       "EWKPS",
-      "EWK_2Mu2J_105to160_pythia"
+      "EWK_LLJJ_M105To160_M2J120_madgraph"
     ]
   },
   "edges": [
     0,
-    0.29,
-    0.36,
-    0.42,
-    0.47,
-    0.53,
-    0.59,
-    0.63,
-    0.67,
-    0.71,
-    0.75,
-    0.79,
-    0.83,
-    0.9,
+    0.395, 
+    0.51, 
+    0.595, 
+    0.656, 
+    0.716, 
+    0.767, 
+    0.8, 
+    0.834, 
+    0.867, 
+    0.899, 
+    0.934, 
+    0.968, 
+    0.984, 
     1.0
   ],
   "ratios": {},

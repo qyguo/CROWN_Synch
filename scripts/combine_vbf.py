@@ -1,4 +1,5 @@
 """Build Combine DNN templates from apply_dnn_vbf.py output, one era at a time."""
+# python3 scripts/combine_vbf.py     -i /eos/home-d/dongl/share/qguo/vbfhmm/2024_v1/skimmed_ntuples/SRSB_all/simpleDNN_DA_1215_2024/     -o shapes_2024_VetoJets     -y 2024     --score dnn_t     --region all     --config scripts/combine_vbf_2024.json     --jet-weights
 import argparse
 import json
 from pathlib import Path
@@ -9,17 +10,18 @@ from uproot.writing.identify import to_TH1x, to_TAxis
 from pdfx import templates, six
 from skim_vbf import TREE
 
-EDGES = [0, .29, .36, .42, .47, .53, .59, .63, .67, .71, .75, .79, .83, .9, 1.]
+#EDGES = [0, .29, .36, .42, .47, .53, .59, .63, .67, .71, .75, .79, .83, .9, 1.]
+EDGES = [0.0, 0.395, 0.51, 0.595, 0.656, 0.716, 0.767, 0.8, 0.834, 0.867, 0.899, 0.934, 0.968, 0.984, 1.0,]
 MATCH = "n_jets_matched_genjet"
 CAT = "HTXS_stage1_2_cat_pTjet30GeV"
 DY = ["DY_105To160_Inc_failvbffilter", "DY_105To160_Fil-VBF_passvbffilter"]
-FILES = dict(data_obs=["data"], qqH_hmm=["VBFHToMuMu_M125"], ggH_hmm=["GluGluHToMuMu_M125"],
+FILES = dict(data_obs=["data"], qqH_hmm=["VBFHToMuMu_M125_HTXS"], ggH_hmm=["GluGluHToMuMu_M125_HTXS"],
              vh_hmm=["VHToMuMu_M125"], tth_hmm=["TTHto2Mu_M-125"], rare_hmm=["rareHToMuMu_M125"],
              DYJ01=DY, DYJ2=DY, EWKZ=["EWK_LLJJ_M105To160"],
              Top=["ST_tW_antitop", "ST_tW_top", "TTTo2L2Nu"],
              VV="ZZTo2L2Q ZZTo2L2Nu ZZTo4L WZTo3LNu WZTo2L2Q WWTo2L2Nu".split())
 ALT = {"qqH_hmm": ("VBFPS", "VBFHto2Mu_M-125_herwig"),
-       "EWKZ": ("EWKPS", "EWK_2Mu2J_105to160_pythia")}
+       "EWKZ": ("EWKPS", "EWK_LLJJ_M105To160_M2J120_madgraph")}
 RATIOS = {"id_MuonEff": ["id_MuonEffup", "id_MuonEffdown"],
           "iso_MuonEff": ["iso_MuonEffup", "iso_MuonEffdown"],
           "pileup": ["pu_ratio_up", "pu_ratio_down"],
