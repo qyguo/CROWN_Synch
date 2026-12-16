@@ -12,6 +12,27 @@ FACTORS = ("genWeight","puweight","IsoMu24_event_sf_approx","id_wgt_mu_1",
            "id_wgt_mu_2","iso_wgt_mu_1","iso_wgt_mu_2")
 
 
+COMPACT = ("run","lumi","event","year","source_year","isMC","cate_index",
+           *CHANNELS,*REGIONS,"trg_single_mu24","eventWeight","eventWeight_nojet",
+           "w_jet","w_DY","njets","nbjets_loose","nbjets_medium",
+           "nmuon_VHttH_extra","nelectron_VHttH_extra","dijet_mass","delta_eta_jj",
+           *(prefix+k for prefix in ("mu1_fsr_kit_bsc_", "mu2_fsr_kit_bsc_",
+                                      "dimuon_fsr_kit_bsc_", "jet1_", "jet2_")
+             for k in ("pt","eta","phi","mass")))
+
+
+def slim_existing(args,t):
+    missing = set(COMPACT)-set(t.keys())
+    if missing:
+        raise ValueError(f"Expected a completed inclusive skim. Missing {sorted(missing)}")
+    args.output.parent.mkdir(parents=True,exist_ok=True)
+    with uproot.recreate(args.output,compression=uproot.ZSTD(5)) as out:
+        tree = out.mktree("ntuple",{k:t[k].interpretation.numpy_dtype for k in COMPACT})
+        for a in t.iterate(list(COMPACT),step_size=args.chunksize,library="np",how=dict):
+            tree.extend(a)
+        print("entries",tree.num_entries,"branches",len(COMPACT))
+
+
 def normalization(src, args, mc):
     if not mc:
         if any(x is not None for x in (args.xs_pb,args.sumw,args.dy_filter,args.lumi_pb)):
@@ -80,6 +101,14 @@ def transform(d, args, norm, mc, dy):
         d[k] = np.full(len(d["event"]),v,np.int32)
     apply_weights(d,norm,mc,dy)
     # Keep raw CROWN scalars, including jet sentinels. Only add derived fields.
+    if getattr(args,"compact",False):
+        d["delta_eta_jj"] = np.where(d["njets"]>=2,abs(d["jet1_eta"]-d["jet2_eta"]),-100.)
+        if "dijet_mass" not in d:
+            temp = dict(d)
+            with np.errstate(all="ignore"):
+                decorate(temp)
+            d["dijet_mass"] = np.where(d["njets"]>=2,temp["dijet_mass"],-100.)
+        return {k:d[k] for k in COMPACT}
     temp = dict(d)
     for i in (1,2):
         for field in ("pt","eta","phi","mass"):
@@ -103,6 +132,10 @@ def skim(args):
         raise ValueError("Use a separate output and positive chunksize")
     with uproot.open(args.input) as src:
         t = src["ntuple"]
+        if getattr(args,"slim_existing",False):
+            return slim_existing(args,t)
+        if not args.year:
+            raise ValueError("Provide --year for CROWN input")
         mc = "genWeight" in t
         dy = mc and Path(args.input).name.startswith("DY")
         norm = normalization(src,args,mc)
@@ -115,11 +148,16 @@ def skim(args):
                 and not b.interpretation.numpy_dtype.shape]
         print("MC",mc,"apply w_DY",dy,"normalization",norm,"entries",t.num_entries)
         args.output.parent.mkdir(parents=True,exist_ok=True)
-        with uproot.recreate(args.output) as out:
+        compact = getattr(args,"compact",False)
+        if compact and "dijet_mass" in cols:
+            keep = set(COMPACT) | set(FACTORS) | {"w_perjet","genvbffilter_flag"}
+            cols = [k for k in cols if k in keep]
+        with uproot.recreate(args.output,compression=uproot.ZSTD(5) if compact else uproot.ZLIB(1)) as out:
             for start in range(0,max(t.num_entries,1),args.chunksize):
                 raw = t.arrays(cols,entry_start=start,entry_stop=start+args.chunksize,library="np",how=dict)
                 d = transform(raw,args,norm,mc,dy)
                 if not start:
+                    print("output branches",len(d))
                     tree = out.mktree("ntuple",{k:v.dtype for k,v in d.items()})
                 if len(d["event"]):
                     tree.extend(d)
@@ -129,11 +167,25 @@ def skim(args):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("-i","--input",required=True)
-    p.add_argument("-o","--output",type=Path,required=True)
-    p.add_argument("-y","--year",type=canonical_year,choices=LUMI,required=True)
+    p.add_argument("-o","--output",type=Path)
+    p.add_argument("-y","--year",type=canonical_year,choices=LUMI)
     p.add_argument("--chunksize",type=int,default=30000)
     p.add_argument("--keep-trigger-fail",action="store_true",help="Also retain trigger failures for sync checks")
     p.add_argument("--dy-filter",choices=["pass","fail","none"],help="Default: stitch known 105-160 samples. none keeps all.")
     for key in ("xs-pb","lumi-pb","sumw"):
         p.add_argument("--"+key,type=float)
-    skim(p.parse_args())
+    modes = p.add_mutually_exclusive_group()
+    modes.add_argument("--compact",action="store_true",help="Write only the compact sync branches from CROWN")
+    modes.add_argument("--slim-existing",action="store_true",help="Project a completed skim without reweighting or filtering")
+    modes.add_argument("--inspect",action="store_true",help="Report branch count and compressed sizes")
+    args = p.parse_args()
+    if args.inspect:
+        with uproot.open(args.input) as f:
+            t = f["ntuple"]
+            print("entries",t.num_entries,"branches",len(t.keys()))
+            for k,b in sorted(t.items(),key=lambda kv:-kv[1].compressed_bytes):
+                print(f"{k:40} {b.compressed_bytes/1e6:.3f} MB")
+    else:
+        if not args.output:
+            p.error("Provide --output")
+        skim(args)
