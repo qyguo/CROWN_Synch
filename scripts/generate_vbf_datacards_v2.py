@@ -35,7 +35,7 @@ LUMI_NUISANCES = {
 }
 REGIONS = ("SR", "SB")
 PROCESSES = ("qqH_hmm", "ggH_hmm", "vh_hmm", "tth_hmm", "rare_hmm", "DYJ01", "DYJ2", "EWKZ", "VV", "Top")
-PROCESS_IDS = (-4, -3, -2, -1, 0, 1, 2, 3, 4, 5)
+
 
 RUN3_JER = (
     "jerbarrel",
@@ -65,17 +65,20 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--pdf", choices=["hessian","replicas"], default="hessian")
     parser.add_argument("--alpha-s", action="store_true", help="Include separate alphaS for signals, DY and EWKZ")
     parser.add_argument("--vbf-ps", choices=["alternative","weights","none"], default="alternative")
+    parser.add_argument("--exclude-rare", action="store_true", help="Drop rare_hmm in both channels and the packed ROOT file")
     parser.add_argument("--auto-rebin", action="store_true",
                         help="Merge adjacent bins within each region until all templates are nonnegative")
-    return parser.parse_args()
+    args = parser.parse_args()
+    args.processes = tuple(p for p in PROCESSES if not (args.exclude_rare and p == "rare_hmm"))
+    return args
 
 
 def channel(prefix: str, era: str, region: str) -> str:
     return f"{prefix}_{ERA_TAG[era]}_vbfHmm_{region}"
 
 
-def values_for_processes(selected: set[str], value: str = "1.0") -> list[str]:
-    once = [value if process in selected else "-" for process in PROCESSES]
+def values_for_processes(processes, selected: set[str], value: str = "1.0") -> list[str]:
+    once = [value if process in selected else "-" for process in processes]
     return once * len(REGIONS)
 
 
@@ -102,7 +105,7 @@ def mappings(era, args):
     def add(name, proc, source=None):
         rows.setdefault(name, {})[proc] = source or name
 
-    for proc in PROCESSES:
+    for proc in args.processes:
         for key in (*shape_nuisances(era), "pileup"):
             if args.no_dy_shifts and proc in ("DYJ01","DYJ2") and key.startswith(("jes","jer")):
                 continue
@@ -161,7 +164,7 @@ def pack(era, args, rows, target):
         for region in REGIONS:
             ch = channel(args.prefix, era, region)
             path = args.shape_dir / f"{args.prefix}_vbfHmm_dnn_t_{region}_{era}_domain_withSyst_splitDY.root"
-            pairs = [(p,p) for p in ("data_obs",*PROCESSES)]
+            pairs = [(p,p) for p in ("data_obs",*args.processes)]
             for name, procs in rows.items():
                 for proc, source in procs.items():
                     for side in ("Up","Down"):
@@ -197,16 +200,16 @@ def pack(era, args, rows, target):
         raise ValueError("Required templates missing. Check PDFX fits and shift options.\n"+"\n".join(missing))
 
 
-def render_card(era, prefix, rows, root_file):
+def render_card(era, prefix, rows, root_file, processes):
     channels = [channel(prefix, era, region) for region in REGIONS]
-    expanded_channels = [name for name in channels for _ in PROCESSES]
-    expanded_processes = list(PROCESSES) * len(REGIONS)
-    expanded_ids = list(PROCESS_IDS) * len(REGIONS)
+    expanded_channels = [name for name in channels for _ in processes]
+    expanded_processes = list(processes) * len(REGIONS)
+    expanded_ids = list(range(1-processes.index("DYJ01"), len(processes)-processes.index("DYJ01")+1)) * len(REGIONS)
     separator = "-" * 150
 
     lines = [
         "imax 2 number of bins",
-        f"jmax {len(PROCESSES) - 1} number of processes minus 1",
+        f"jmax {len(processes) - 1} number of processes minus 1",
         "kmax * number of nuisance parameters",
         separator,
     ]
@@ -223,19 +226,19 @@ def render_card(era, prefix, rows, root_file):
             "process  " + " ".join(f"{item:<28}" for item in expanded_ids).rstrip(),
             "rate     " + " ".join(f"{'-1':<28}" for _ in expanded_processes).rstrip(),
             separator,
-            nuisance("BR_mm", "lnN", values_for_processes({"qqH_hmm", "ggH_hmm","vh_hmm", "tth_hmm", "rare_hmm"}, "1.0123")),
+            nuisance("BR_mm", "lnN", values_for_processes(processes, {"qqH_hmm", "ggH_hmm","vh_hmm", "tth_hmm", "rare_hmm"}, "1.0123")),
         ]
     )
     for name, value in LUMI_NUISANCES[era]:
         lines.append(nuisance(name, "lnN", [value] * len(expanded_processes)))
     for name, procs in rows.items():
-        lines.append(nuisance(name, "shape", values_for_processes(set(procs),"1")))
+        lines.append(nuisance(name, "shape", values_for_processes(processes, set(procs),"1")))
     for name in channels:
         #lines.append(f"XSecAndNormDY rateParam  {name} DYJ01      1 [0.2,5]")
         lines.append(f"XSecAndNorm{era}DY rateParam  {name} DYJ01      1 [0.2,5]")
     for name in channels:
         lines.append(f"{name} autoMCStats 0 1 1")
-    #lines.append(nuisance(XSecNor, "lnN", values_for_processes({"DYJ01"}, value="0.8"),))
+    #lines.append(nuisance(XSecNor, "lnN", values_for_processes(processes, {"DYJ01"}, value="0.8"),))
 
     return "\n".join(lines) + "\n"
 
@@ -248,7 +251,7 @@ def main() -> None:
         output = args.output_dir / f"vbfHmm_dnn_{era}_v2.txt"
         root = output.with_suffix(".inputs.root")
         rows = mappings(era,args)
-        card = render_card(era,args.prefix,rows,root.name)
+        card = render_card(era,args.prefix,rows,root.name,args.processes)
         with tempfile.TemporaryDirectory(dir=args.output_dir) as tmp:
             temp = Path(tmp)/root.name
             pack(era,args,rows,temp)
