@@ -1,0 +1,139 @@
+"""Inclusive nominal sync-v9 skim. eventWeight already includes jet factors."""
+import argparse
+from pathlib import Path
+import numpy as np
+import uproot
+from samples_vbf import identify, XS, FILTER, LUMI, SOURCE_YEAR, canonical_year
+from skim_vbf import decorate
+
+CHANNELS = ("is_TTH", "is_VH", "is_VBF", "is_GGH")
+REGIONS = ("is_ZCR", "is_SB", "is_SR")
+FACTORS = ("genWeight","puweight","IsoMu24_event_sf_approx","id_wgt_mu_1",
+           "id_wgt_mu_2","iso_wgt_mu_1","iso_wgt_mu_2")
+
+
+def normalization(src, args, mc):
+    if not mc:
+        if any(x is not None for x in (args.xs_pb,args.sumw,args.dy_filter,args.lumi_pb)):
+            raise ValueError("MC options supplied but genWeight is missing")
+        return 1.
+    try:
+        key = identify(args.input)
+    except ValueError:
+        if args.xs_pb is None:
+            raise
+        key = None
+    if key == "data":
+        raise ValueError("Data filename with MC weights")
+    if args.dy_filter == "none":
+        args.dy_filter = None
+    elif key in FILTER:
+        if args.dy_filter and args.dy_filter != FILTER[key]:
+            raise ValueError("Conflicting DY stitching selection")
+        args.dy_filter = FILTER[key]
+    xs = XS[key] if args.xs_pb is None else args.xs_pb
+    lumi = LUMI[args.year] if args.lumi_pb is None else args.lumi_pb
+    sw = args.sumw
+    if sw is None:
+        sw = src["conditions"]["genEventSumw"].array(library="np").sum(dtype=float)
+    if not (0 < xs < np.inf and 0 < lumi < np.inf and np.isfinite(sw) and sw):
+        raise ValueError("Invalid xs, lumi or sumw")
+    print("xs_pb",xs,"lumi_pb",lumi,"sumw",sw,"DY stitching",args.dy_filter)
+    return xs*lumi/sw
+
+
+def apply_weights(d, norm, mc, dy):
+    w = np.full(len(d["event"]), norm if mc else 1., dtype=float)
+    d["weight"] = w.copy()
+    if mc:
+        for k in FACTORS:
+            w *= d[k]
+        if "w_jet" not in d:
+            d["w_jet"] = d["w_perjet"]
+    else:
+        d["w_jet"] = np.ones_like(w)
+        d["w_DY"] = np.ones_like(w)
+    d["eventWeight_nojet"] = w.copy()
+    if mc:
+        w *= d["w_jet"]
+        if dy:
+            w *= d["w_DY"]
+    if not np.isfinite(w).all():
+        raise ValueError("Nonfinite eventWeight")
+    d["eventWeight"] = w
+
+
+def transform(d, args, norm, mc, dy):
+    mass = d["dimuon_fsr_kit_bsc_mass"]
+    mask = (mass >= 70) & (mass <= 150)
+    if not args.keep_trigger_fail:
+        mask &= d["trg_single_mu24"] == 1
+    if args.dy_filter:
+        mask &= d["genvbffilter_flag"] == int(args.dy_filter == "pass")
+    d = {k:v[mask] for k,v in d.items()}
+    for group in (CHANNELS, REGIONS):
+        flags = np.stack([d[k] for k in group])
+        if not np.all(flags.sum(axis=0)==1):
+            raise ValueError(f"Expected exactly one flag in {group}")
+    d["cate_index"] = (np.argmax([d[k] for k in CHANNELS],axis=0)+1).astype(np.int32)
+    for k,v in (("year",int(args.year[:4])),("source_year",SOURCE_YEAR[args.year]),("isMC",mc)):
+        d[k] = np.full(len(d["event"]),v,np.int32)
+    apply_weights(d,norm,mc,dy)
+    # Keep raw CROWN scalars, including jet sentinels. Only add derived fields.
+    temp = dict(d)
+    for i in (1,2):
+        for field in ("pt","eta","phi","mass"):
+            k = f"jet{i}_{field}"
+            temp[k] = np.where(d["njets"]>=i,d[k],1. if field=="pt" else 0.)
+    with np.errstate(divide="ignore",invalid="ignore"):
+        decorate(temp)
+    for k in temp.keys()-d.keys():
+        v = temp[k]
+        if k.startswith(("dijet_","log_dijet","delta_eta_jj","deta_jj","min_delta_")) or k in (
+                "z_star","y_star","log_z_star","R_pT") or k.endswith("_dimu_jet2"):
+            v = np.where(d["njets"]>=2,v,-100.)
+        elif k.endswith("_dimu_jet1"):
+            v = np.where(d["njets"]>=1,v,-100.)
+        d[k] = v
+    return d
+
+
+def skim(args):
+    if Path(args.input).resolve()==args.output.resolve() or args.chunksize<=0:
+        raise ValueError("Use a separate output and positive chunksize")
+    with uproot.open(args.input) as src:
+        t = src["ntuple"]
+        mc = "genWeight" in t
+        dy = mc and Path(args.input).name.startswith("DY")
+        norm = normalization(src,args,mc)
+        if args.dy_filter and not dy:
+            raise ValueError("DY filter requires a DY input filename")
+        # Exclude jagged diagnostics and their counters, as in the scalar VBF skim.
+        counts = {b.count_branch.name for b in t.values() if getattr(b,"count_branch",None) is not None}
+        cols = [k for k,b in t.items() if k not in counts and "__" not in k
+                and isinstance(b.interpretation,uproot.interpretation.numerical.AsDtype)
+                and not b.interpretation.numpy_dtype.shape]
+        print("MC",mc,"apply w_DY",dy,"normalization",norm,"entries",t.num_entries)
+        args.output.parent.mkdir(parents=True,exist_ok=True)
+        with uproot.recreate(args.output) as out:
+            for start in range(0,max(t.num_entries,1),args.chunksize):
+                raw = t.arrays(cols,entry_start=start,entry_stop=start+args.chunksize,library="np",how=dict)
+                d = transform(raw,args,norm,mc,dy)
+                if not start:
+                    tree = out.mktree("ntuple",{k:v.dtype for k,v in d.items()})
+                if len(d["event"]):
+                    tree.extend(d)
+                print("selected",tree.num_entries,flush=True)
+
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("-i","--input",required=True)
+    p.add_argument("-o","--output",type=Path,required=True)
+    p.add_argument("-y","--year",type=canonical_year,choices=LUMI,required=True)
+    p.add_argument("--chunksize",type=int,default=30000)
+    p.add_argument("--keep-trigger-fail",action="store_true",help="Also retain trigger failures for sync checks")
+    p.add_argument("--dy-filter",choices=["pass","fail","none"],help="Default: stitch known 105-160 samples. none keeps all.")
+    for key in ("xs-pb","lumi-pb","sumw"):
+        p.add_argument("--"+key,type=float)
+    skim(p.parse_args())
