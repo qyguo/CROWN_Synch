@@ -66,6 +66,7 @@ OUTPUT = {INC:INC+"_Inc_failvbffilter", FIL:INC+"_Fil-VBF_passvbffilter",
           GG:"GluGluHToMuMu_M125", VBF:"VBFHToMuMu_M125"}
 SHORT_NAMES.update({k:k for k in XS})
 SHORT_NAMES.update({v:k for k,v in OUTPUT.items()})
+SHORT_NAMES["DYto2Mu-2Jets_Bin-MLL-50_amcatnloFXFX"] = "DYto2Mu_50FxFx"
 SHORT_NAMES.update({"DYto2Mu-2Jets_MLL-50_amcatnloFXFX":"DYto2Mu_50FxFx",
                     "VBFH-Hto2Mu_Par-M-125":VBF, "GluGluH-Hto2Mu_Par-M-125":GG})
 
