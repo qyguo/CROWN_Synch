@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import uproot
 
-from skim_inc import COMPACT, FACTORS, normalization, transform
+from skim_inc import COMPACT, FACTORS, normalization, transform, add_dy_filter
 from samples_vbf import identify, canonical_year, LUMI
 
 
@@ -22,7 +22,7 @@ def metadata(path):
             if not len(a) or not np.isfinite(a).all():
                 raise ValueError(f"Invalid conditions in {path}")
             sw = a.sum(dtype=float)
-        return t.num_entries, mc, sw
+        return t.num_entries, mc, sw, "genvbffilter_flag" in t
 
 
 def run(args):
@@ -45,15 +45,18 @@ def run(args):
             if i%100==0:
                 print(f"[conditions] {i}/{len(paths)}",flush=True)
     mc = info[0][1]
-    if any(m != mc for _,m,_ in info) or mc == (identify(roots[0])=="data"):
+    if any(m != mc for _,m,_,_ in info) or mc == (identify(roots[0])=="data"):
         raise ValueError("Inconsistent data/MC input")
     args.input = str(roots[0])
-    args.sumw = fsum(v for _,_,v in info) if mc else None
+    args.sumw = fsum(v for _,_,v,_ in info) if mc else None
     args.compact = True
     dy = mc and roots[0].name.startswith("DY")
+    if len({item[3] for item in info}) != 1 or (dy and not info[0][3]):
+        raise ValueError("Missing or inconsistent genvbffilter_flag in input files")
+    fields = COMPACT + (("genvbffilter_flag",) if info[0][3] else ())
+    norm = normalization(None,args,mc)
     if args.dy_filter and not dy:
         raise ValueError("--dy-filter requires DY")
-    norm = normalization(None,args,mc)
     print("[skim] entries",sum(x[0] for x in info),"norm",norm,"DY",dy,flush=True)
     args.output.parent.mkdir(parents=True,exist_ok=True)
     with TemporaryDirectory(dir=args.output.parent) as tmp:
@@ -65,23 +68,21 @@ def run(args):
 
             def flush():
                 if pending:
-                    tree.extend({k:np.concatenate([part[k] for part in pending]) for k in COMPACT})
+                    tree.extend({k:np.concatenate([part[k] for part in pending]) for k in fields})
                     pending.clear()
 
-            for i,(path,(n,_,_)) in enumerate(zip(paths,info),1):
+            for i,(path,(n,_,_,_)) in enumerate(zip(paths,info),1):
                 if not n and tree is not None:
                     continue
                 with uproot.open(path,array_cache=None) as f:
                     t = f["ntuple"]
                     if t.num_entries != n:
                         raise RuntimeError(f"Input changed: {path}")
-                    cols = (set(COMPACT)-{"year","source_year","isMC","cate_index",
+                    cols = (set(fields)-{"year","source_year","isMC","cate_index",
                             "eventWeight","eventWeight_nojet","w_jet","w_DY","delta_eta_jj"})
                     if mc:
                         cols.update(FACTORS)
                         cols.update(["w_DY","w_jet" if "w_jet" in t else "w_perjet"])
-                    if args.dy_filter:
-                        cols.add("genvbffilter_flag")
                     if cols-set(t.keys()):
                         raise KeyError(f"{path}: missing {cols-set(t.keys())}")
                     for start in range(0,max(n,1),args.chunksize):
@@ -104,7 +105,7 @@ def run(args):
             if check["ntuple"].num_entries != kept:
                 raise RuntimeError("Output verification failed")
         target.replace(args.output)
-    print("[done]",args.output,kept,"events",len(COMPACT),"branches")
+    print("[done]",args.output,kept,"events",len(fields),"branches")
 
 
 if __name__=="__main__":
@@ -115,7 +116,7 @@ if __name__=="__main__":
     p.add_argument("--workers",type=int,default=4)
     p.add_argument("--chunksize",type=int,default=100000)
     p.add_argument("--keep-trigger-fail",action="store_true")
-    p.add_argument("--dy-filter",choices=["pass","fail","none"])
+    add_dy_filter(p)
     p.add_argument("--xs-pb",type=float)
     p.add_argument("--lumi-pb",type=float)
     run(p.parse_args())

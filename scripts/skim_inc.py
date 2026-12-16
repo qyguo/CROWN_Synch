@@ -21,19 +21,31 @@ COMPACT = ("run","lumi","event","year","source_year","isMC","cate_index",
              for k in ("pt","eta","phi","mass")))
 
 
+def compact_fields(source):
+    return COMPACT + (("genvbffilter_flag",) if "genvbffilter_flag" in source else ())
+
+
+def add_dy_filter(parser):
+    parser.add_argument("--dy-filter", choices=["none","auto","pass","fail"], default="none",
+                        help="Default none keeps both flag values. auto stitches known DY 105-160 samples.")
+
+
 def slim_existing(args,t):
+    fields = compact_fields(t)
     missing = set(COMPACT)-set(t.keys())
     if missing:
         raise ValueError(f"Expected a completed inclusive skim. Missing {sorted(missing)}")
     args.output.parent.mkdir(parents=True,exist_ok=True)
     with uproot.recreate(args.output,compression=uproot.ZSTD(5)) as out:
-        tree = out.mktree("ntuple",{k:t[k].interpretation.numpy_dtype for k in COMPACT})
-        for a in t.iterate(list(COMPACT),step_size=args.chunksize,library="np",how=dict):
+        tree = out.mktree("ntuple",{k:t[k].interpretation.numpy_dtype for k in fields})
+        for a in t.iterate(list(fields),step_size=args.chunksize,library="np",how=dict):
             tree.extend(a)
-        print("entries",tree.num_entries,"branches",len(COMPACT))
+        print("entries",tree.num_entries,"branches",len(fields))
 
 
 def normalization(src, args, mc):
+    if args.dy_filter in ("none", "auto") and not mc:
+        args.dy_filter = None
     if not mc:
         if any(x is not None for x in (args.xs_pb,args.sumw,args.dy_filter,args.lumi_pb)):
             raise ValueError("MC options supplied but genWeight is missing")
@@ -46,12 +58,12 @@ def normalization(src, args, mc):
         key = None
     if key == "data":
         raise ValueError("Data filename with MC weights")
-    if args.dy_filter == "none":
+    if args.dy_filter == "auto":
+        args.dy_filter = FILTER.get(key)
+    elif args.dy_filter == "none":
         args.dy_filter = None
-    elif key in FILTER:
-        if args.dy_filter and args.dy_filter != FILTER[key]:
-            raise ValueError("Conflicting DY stitching selection")
-        args.dy_filter = FILTER[key]
+    elif args.dy_filter and key in FILTER and args.dy_filter != FILTER[key]:
+        raise ValueError("Conflicting DY stitching selection")
     xs = XS[key] if args.xs_pb is None else args.xs_pb
     lumi = LUMI[args.year] if args.lumi_pb is None else args.lumi_pb
     sw = args.sumw
@@ -108,7 +120,7 @@ def transform(d, args, norm, mc, dy):
             with np.errstate(all="ignore"):
                 decorate(temp)
             d["dijet_mass"] = np.where(d["njets"]>=2,temp["dijet_mass"],-100.)
-        return {k:d[k] for k in COMPACT}
+        return {k:d[k] for k in compact_fields(d)}
     temp = dict(d)
     for i in (1,2):
         for field in ("pt","eta","phi","mass"):
@@ -138,6 +150,8 @@ def skim(args):
             raise ValueError("Provide --year for CROWN input")
         mc = "genWeight" in t
         dy = mc and Path(args.input).name.startswith("DY")
+        if dy and "genvbffilter_flag" not in t:
+            raise KeyError("DY input missing genvbffilter_flag")
         norm = normalization(src,args,mc)
         if args.dy_filter and not dy:
             raise ValueError("DY filter requires a DY input filename")
@@ -171,7 +185,7 @@ if __name__=="__main__":
     p.add_argument("-y","--year",type=canonical_year,choices=LUMI)
     p.add_argument("--chunksize",type=int,default=30000)
     p.add_argument("--keep-trigger-fail",action="store_true",help="Also retain trigger failures for sync checks")
-    p.add_argument("--dy-filter",choices=["pass","fail","none"],help="Default: stitch known 105-160 samples. none keeps all.")
+    add_dy_filter(p)
     for key in ("xs-pb","lumi-pb","sumw"):
         p.add_argument("--"+key,type=float)
     modes = p.add_mutually_exclusive_group()

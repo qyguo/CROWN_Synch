@@ -23,7 +23,7 @@ def test_inclusive():
                 d[k]=np.array([0,1,2,1,2])==i
             if mc:
                 d.update({k:x for k in s.FACTORS})
-                d.update(genWeight=np.array([-1.,1,1,1,1]),w_perjet=2*x,w_DY=3*x)
+                d.update(genvbffilter_flag=np.arange(5)%2,genWeight=np.array([-1.,1,1,1,1]),w_perjet=2*x,w_DY=3*x)
             src=Path(tmp)/(name+'.root')
             dst=Path(tmp)/'output.root'
             with uproot.recreate(src) as f:
@@ -47,7 +47,7 @@ def test_inclusive():
             for output in ("compact.root","slim.root"):
                 with uproot.open(Path(tmp)/output) as f:
                     b=f["ntuple"].arrays(library="np")
-                    assert len(b)==len(s.COMPACT)
+                    assert len(b)==len(s.COMPACT)+int(mc)
                     for k in b:
                         np.testing.assert_equal(b[k],a[k])
 

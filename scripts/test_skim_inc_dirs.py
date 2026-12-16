@@ -25,13 +25,20 @@ def test_dirs():
                     f.mktree("ntuple",{k:v.dtype for k,v in d.items()}).extend(d)
                     f.mktree("conditions",{"genEventSumw":"float64"}).extend({"genEventSumw":np.array([10.])})
         subprocess.run(["bash",str(Path(__file__).with_name("skim_dy_sync_v9.sh")),tmp],check=True)
-        paths=list((base/"Inc_compact").glob("*.root"))
+        paths=list((base/"Inc_compact_none").glob("*.root"))
+        assert len(paths)==3
+        for path in paths:
+            with uproot.open(path) as f:
+                flag=f["ntuple"]["genvbffilter_flag"].array(library="np")
+                np.testing.assert_equal(flag,[0,1]* (2 if "_Inc" in path.name else 1))
+        subprocess.run(["bash",str(Path(__file__).with_name("skim_dy_sync_v9.sh")),"--dy-filter","auto",tmp],check=True)
+        paths=list((base/"Inc_compact_auto").glob("*.root"))
         assert len(paths)==3
         for path in paths:
             with uproot.open(path) as f:
                 t=f["ntuple"]
                 assert t.num_entries==(1 if "pass" in path.name else 2)
-                assert len(t.keys())==46
+                assert len(t.keys())==47
                 if "fail" in path.name:
                     np.testing.assert_allclose(t["eventWeight"].array(library="np"),6*XS[INC]*LUMI["2024"]/40)
 
