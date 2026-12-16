@@ -65,6 +65,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--pdf", choices=["hessian","replicas"], default="hessian")
     parser.add_argument("--alpha-s", action="store_true", help="Include separate alphaS for signals, DY and EWKZ")
     parser.add_argument("--vbf-ps", choices=["alternative","weights","none"], default="alternative")
+    parser.add_argument("--auto-rebin", action="store_true",
+                        help="Merge adjacent bins within each region until all templates are nonnegative")
     return parser.parse_args()
 
 
@@ -127,6 +129,31 @@ def mappings(era, args):
     return rows
 
 
+def partition(values):
+    # Longest common partition. Prefer retaining high-score boundaries on ties.
+    n = values.shape[1]
+    best = {0:[0]}
+    for end in range(1,n+1):
+        choices = [best[start]+[end] for start in range(end) if start in best
+                   and np.all(values[:,start:end].sum(axis=1)>=0)]
+        if choices:
+            best[end] = max(choices,key=lambda x:(len(x),x[::-1]))
+    if n not in best:
+        raise ValueError("No common nonnegative partition. Check total yields and sample weights.")
+    return best[n]
+
+
+def merged_hist(h, bounds, name):
+    from uproot.writing.identify import to_TH1x, to_TAxis
+    edges = h.axis().edges()[bounds].astype(float)
+    def merge(x):
+        return np.array([x[0]]+[x[i+1:j+1].sum() for i,j in zip(bounds,bounds[1:])]+[x[-1]],float)
+    stats = [h.member(k) for k in ("fEntries","fTsumw","fTsumw2","fTsumwx","fTsumwx2")]
+    return to_TH1x(name,h.title,merge(h.values(flow=True)),*stats,
+                   merge(h.variances(flow=True)),
+                   to_TAxis("xaxis","",len(edges)-1,edges[0],edges[-1],edges))
+
+
 def pack(era, args, rows, target):
     # Copy TH1 objects directly to retain Sumw2 and variable bin edges.
     missing = []
@@ -141,6 +168,8 @@ def pack(era, args, rows, target):
                         pairs.append((f"{proc}_{source}{side}", f"{proc}_{name}{side}"))
             with uproot.open(path) as f:
                 edges = f["data_obs"].axis().edges()
+                histograms = {}
+                negative = []
                 for src,dst in pairs:
                     if src not in f:
                         missing.append(f"{region} {src}")
@@ -148,9 +177,22 @@ def pack(era, args, rows, target):
                     h = f[src]
                     if not np.array_equal(h.axis().edges(),edges) or not np.isfinite(h.values()).all():
                         raise ValueError(f"{path} {src} invalid bins")
-                    if np.any(h.values()<0):
-                        raise ValueError(f"{path} {src} negative bins, rebin before fitting")
-                    out[f"{ch}/{dst}"] = h
+                    histograms[dst] = h
+                    for b in np.flatnonzero(h.values()<0):
+                        negative.append(f"{region} {src} bin {b+1} [{edges[b]}, {edges[b+1]}] "
+                                        f"yield={h.values()[b]:.7g} error={h.errors()[b]:.7g}")
+                        if src=="data_obs" or h.values().sum()<0:
+                            raise ValueError(f"{negative[-1]} total={h.values().sum()} check input weights")
+                bounds = None
+                if negative:
+                    print(f"{path} has {len(negative)} negative bins")
+                    print("\n".join(negative[:10]))
+                    if not args.auto_rebin:
+                        raise ValueError("Inspect weights or use --auto-rebin for common adjacent-bin merging")
+                    bounds = partition(np.stack([h.values() for h in histograms.values()]))
+                    print(region, "merged edges", edges[bounds].tolist())
+                for dst,h in histograms.items():
+                    out[f"{ch}/{dst}"] = h if bounds is None else merged_hist(h,bounds,dst)
     if missing:
         raise ValueError("Required templates missing. Check PDFX fits and shift options.\n"+"\n".join(missing))
 
