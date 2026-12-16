@@ -13,6 +13,7 @@ from skim_vbf import TREE
 #EDGES = [0, .29, .36, .42, .47, .53, .59, .63, .67, .71, .75, .79, .83, .9, 1.]
 EDGES = [0.0, 0.395, 0.51, 0.595, 0.656, 0.716, 0.767, 0.8, 0.834, 0.867, 0.899, 0.934, 0.968, 0.984, 1.0,]
 MATCH = "n_jets_matched_genjet"
+FINE = "HTXS_stage1_2_fine_cat_pTjet30GeV"
 CAT = "HTXS_stage1_2_cat_pTjet30GeV"
 DY = ["DY_105To160_Inc_failvbffilter", "DY_105To160_Fil-VBF_passvbffilter"]
 FILES = dict(data_obs=["data"], qqH_hmm=["VBFHToMuMu_M125_HTXS"], ggH_hmm=["GluGluHToMuMu_M125_HTXS"],
@@ -76,6 +77,10 @@ def read(path, proc, args, edges, alt=False):
                 fields |= optional.intersection(t.keys())
                 if proc in ("ggH_hmm","qqH_hmm") and CAT in t:
                     fields.add(CAT)
+                if proc == "qqH_hmm" and args.vbf_thu:
+                    if FINE not in t:
+                        raise KeyError(f"{path}: VBF THU requires {FINE}")
+                    fields.add(FINE)
                 if proc in args.stxs:
                     fields.add(CAT)
             for start in range(0, max(1, t.num_entries), 50000):
@@ -169,6 +174,14 @@ def read(path, proc, args, edges, alt=False):
                                 fill("alphaSAcceptanceDown", 1-delta)
                         for i, ratio in enumerate((v[:,1:101]/v[:,:1]).T):
                             fill("@pdf"+str(i), ratio)
+                if FINE in a:
+                    fine = ak.to_numpy(a[FINE])
+                    if not np.isin(fine, np.arange(200,225)).all():
+                        raise ValueError(f"{path}: unexpected VBF fine bins {np.unique(fine)}")
+                    for name, table in args.vbf_thu.items():
+                        up, down = table[fine.astype(int)-200].T
+                        fill(name+"Up", up)
+                        fill(name+"Down", down)
                 for name, table in args.stxs.get(proc, {}).items():
                     cats = ak.to_numpy(a[CAT])
                     ratios = np.empty((2,len(w)))
@@ -215,7 +228,7 @@ def build(parts, alt, proc, region, args, edges, notes):
             out.update(basis)
         else:
             notes.append(f"{proc} no HTXS categories")
-        if not args.stxs.get(proc):
+        if not args.stxs.get(proc) and not (proc=="qqH_hmm" and args.vbf_thu):
             notes.append(f"{proc} no calibrated STXS nuisances supplied, using MC theory only")
 
     def derived(key, v):
@@ -284,13 +297,22 @@ def main():
     p.add_argument("--pdf",choices=["both","hessian","replicas"],default="both")
     args = p.parse_args()
     cfg = json.loads(args.config.read_text()) if args.config else {}
-    unknown = set(cfg)-{"files","alternatives","sums","stxs","ratios","edges"}
+    unknown = set(cfg)-{"vbf_thu","files","alternatives","sums","stxs","ratios","edges"}
     if unknown:
         raise ValueError(f"Unknown config keys: {unknown}")
     args.methods = ["hessian","replicas"] if args.pdf=="both" else [args.pdf]
     args.regions = ["SR","SB"] if args.region=="all" else [args.region]
     args.sums = cfg.get("sums",{})
     args.stxs = cfg.get("stxs",{})
+    args.vbf_thu = {}
+    if cfg.get("vbf_thu", False):
+        # Bertella & Haddad, DOI 10.5281/zenodo.4354861. Signed MIXED weights.
+        payload = json.loads(Path(__file__).with_name("vbf_thu_2020.json").read_text())
+        if set(payload).intersection(args.stxs.get("qqH_hmm",{})):
+            raise ValueError("Duplicate VBF THU source")
+        args.vbf_thu = {name:np.array([t[str(c)] for c in range(200,225)])
+                        for name,t in payload.items()}
+        print("[VBF THU] 2020 reference weights, fine categories 200-224")
     if args.no_dy_shifts:
         print("[warning] DY JES/JER templates disabled")
     if args.year != "2024" and any("Summer24" in x for x in args.sums.values()):
@@ -339,7 +361,7 @@ def main():
         with uproot.recreate(target) as f:
             for name,(value,var) in sorted(shapes.items()):
                 f[name] = th1(name, edges, value, var)
-        report = dict(notes=notes[r], settings=vars(args), integrals={k:float(v[0].sum()) for k,v in shapes.items()})
+        report = dict(notes=notes[r], settings={**vars(args),"vbf_thu":bool(args.vbf_thu)}, integrals={k:float(v[0].sum()) for k,v in shapes.items()})
         target.with_suffix(".json").write_text(json.dumps(report,indent=2,default=str))
         print(target,len(shapes),"shapes")
         for note in notes[r]:

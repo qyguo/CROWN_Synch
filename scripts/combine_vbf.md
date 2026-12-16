@@ -87,3 +87,15 @@ HTXS_code_scale0..5 are category-resolved DNN yields for the six coherent
 MC scale points in grid order 0,1,3,5,7,8 (nine-member grid). Sum categories
 at each common scale point before taking envelopes. These projections are
 diagnostics, not independent WG migration nuisances.
+
+## VBF THU
+
+The 2024 config enables vbf_thu. vbf_thu_2020.json contains the signed
+[Up, Down] outputs from Bertella and Haddad, DOI 10.5281/zenodo.4354861,
+qq2Hqq_uncert_scheme.cpp, vbf_uncert_stage_1_1(source, code, +/-1),
+sources 0 through 9, codes 200 through 224. The active MIXED prescription
+uses stxs_acc times uncert_deltas divided by hjets_xsec. Only the fine
+Stage 1.2 branch is used for these ten sources. This is the supplied 2020
+reference applied to 2024, without a new 13.6 TeV calibration. Check overlap
+of YIELD with inclusive cross section and migration terms with scale
+variations before fitting. This payload covers qqH only.

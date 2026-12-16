@@ -12,7 +12,7 @@ import combine_vbf as c
 def test_shapes():
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp)
-        cfg = dict(files={"qqH_hmm":["signal"], "EWKZ":["herwig"],"data_obs":["data"],
+        cfg = dict(vbf_thu=True, files={"qqH_hmm":["signal"], "EWKZ":["herwig"],"data_obs":["data"],
                           "DYJ01":["dy1","dy2"],"DYJ2":["dy1","dy2"]},
                    edges=[0.,.5,1.], stxs={"qqH_hmm":{"migration":{"101":[1.15,.85]}}})
         cfg["sums"] = {"signal.root":str(p/"sums.json")}
@@ -26,7 +26,7 @@ def test_shapes():
             d = {"diMufsr_kit_BSC_mass":np.repeat([115.,135.,110.,150.],2),
                  "dnn_t":np.tile([0.,1.],4), c.MATCH:np.repeat([1,2,1,2],2),
                  "eventWeight": np.tile([1.,2.],4) if alt else v,
-                 c.CAT:np.full(n,101)}
+                 c.FINE:np.tile([201,209],4), c.CAT:np.full(n,101)}
             for u,l in c.RATIOS.values():
                 d[u],d[l] = v*1.01,v*.99
             pdf = np.ones((n,103))
@@ -52,6 +52,10 @@ def test_shapes():
         for path in files:
             with uproot.open(path) as f:
                 np.testing.assert_allclose(f["qqH_hmm_HTXS_101_scale0"].values(),[2.4,2.4])
+                assert len([k for k in f.keys() if k.startswith("qqH_hmm_THU_qqH_")])==20
+                up = f["qqH_hmm_THU_qqH_JET01Up"].values()
+                assert up[0]<2<up[1]
+                np.testing.assert_allclose(up+f["qqH_hmm_THU_qqH_JET01Down"].values(),[4,4])
                 assert not any("RateShape" in k for k in f.keys())
                 np.testing.assert_allclose(f["qqH_hmm_HTXS_101"].values(),[2,2])
                 np.testing.assert_allclose(f["qqH_hmm_VBFPSDown"].values(),[2,0])
