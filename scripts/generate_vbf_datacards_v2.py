@@ -116,8 +116,10 @@ def mappings(era, args):
         add("THU_ggH_"+tag, "ggH_hmm")
     for proc, group in {"qqH_hmm":"vbfHmm", "ggH_hmm":"ggH", "DYJ01":"DY",
                         "DYJ2":"DY", "EWKZ":"EWKZ"}.items():
-        for i in range(3):
-            add(f"PDFX{i}{group}", proc, f"PDF{proc}_{args.pdf}{i}")
+        # Run 2 VBF card applies PDFX only to DYJ2 among DY processes.
+        if proc != "DYJ01":
+            for i in range(3):
+                add(f"PDFX{i}{group}", proc, f"PDF{proc}_{args.pdf}{i}")
         if args.alpha_s:
             add("alphaS", proc, "alphaSAcceptance" if proc.endswith("_hmm") else "alphaS")
     for proc in ("DYJ01","DYJ2","EWKZ","Top","VV"):

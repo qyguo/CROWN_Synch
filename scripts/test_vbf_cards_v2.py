@@ -16,7 +16,8 @@ def check_cards(exclude):
         rows = cards.mappings("2024",args)
         assert len([k for k in rows if k.startswith("THU_")]) == 19
         assert len([k for k in rows if k.startswith("PDFX")]) == 12
-        assert set(rows["PDFX0DY"]) == {"DYJ01","DYJ2"}
+        assert all(set(rows[f"PDFX{i}DY"]) == {"DYJ2"} for i in range(3))
+        assert all(set(rows[k]) == {"DYJ01","DYJ2"} for k in ("LHEFacDY","LHERenDY"))
         assert "DYJ01" not in rows["jerbarrel"]
         for reg in cards.REGIONS:
             path = Path(tmp)/f"vbf_ch3_vbfHmm_dnn_t_{reg}_2024_domain_withSyst_splitDY.root"
