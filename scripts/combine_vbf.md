@@ -99,3 +99,12 @@ Stage 1.2 branch is used for these ten sources. This is the supplied 2020
 reference applied to 2024, without a new 13.6 TeV calibration. Check overlap
 of YIELD with inclusive cross section and migration terms with scale
 variations before fitting. This payload covers qqH only.
+
+By default HTXS projections are checked internally and excluded from the ROOT
+and JSON inventories. Use --htxs-diagnostics to include them. The 2024 config
+enables THU_VBF_* and THU_ggH_* pairs. For ggH, ggh_thu selects CROWN's
+qcd_ggF_uncert_2017 nine-source reference using HTXS_stage_1_pTjet30,
+HTXS_njets30 and HTXS_Higgs_pt. This is a legacy prescription applied to
+2024. VBF3j is included alongside VBF2j. Avoid duplicating scale effects
+with independent LHE scale nuisances. Use $PROCESS_$SYSTEMATIC in each
+region's shape file.

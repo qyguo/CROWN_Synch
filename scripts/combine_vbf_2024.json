@@ -76,5 +76,6 @@
     "VBFHToMuMu_M125_HTXS.root": "theory_sums/VBFH-Hto2Mu_Par-M-125_powheg_RunIII2024Summer24.json"
   },
   "stxs": {},
+  "ggh_thu": true,
   "vbf_thu": true
 }

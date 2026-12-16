@@ -29,6 +29,32 @@ RATIOS = {"id_MuonEff": ["id_MuonEffup", "id_MuonEffdown"],
           "alphaS": ["alphaS_up", "alphaS_down"]}
 
 
+GG_FIELDS = ("HTXS_njets30", "HTXS_Higgs_pt", "HTXS_stage_1_pTjet30")
+
+
+def ggh_deltas(a):
+    """Signed qcd_ggF_uncert_2017 responses from CROWN, original Stage 1."""
+    n, pt, cat = (ak.to_numpy(a[k]).astype(float) for k in GG_FIELDS)
+    if not (np.isin(cat, np.arange(100,112)).all() and np.isfinite(pt).all()
+            and (pt >= 0).all() and (n >= 0).all()):
+        raise ValueError("Invalid ggH Stage 1 inputs")
+    topo = np.isin(cat, [101,102])
+    j = np.minimum(n,2).astype(int)
+    norm = np.where(topo, 0., (48.52/47.4)/np.array([30.117,12.928,5.475-.630])[j])
+    return {
+        "Mu": norm*np.array([1.12,.66,.42])[j],
+        "Res": norm*np.array([.03,.57,.42])[j],
+        "Mig01": norm*np.array([-1.22,1.,.21])[j],
+        "Mig12": norm*np.array([0.,-.86,.86])[j],
+        "VBF2j": .20*topo,
+        "VBF3j": np.select([cat==101,cat==102],[-.320,.235],default=0.),
+        "PT60": np.select([n==1,n>=2],[np.interp(pt,[20,100],[-.1,.1]),
+                                        np.interp(pt,[0,180],[-.1,.1])],default=0.),
+        "PT120": np.where(n==0,0.,np.interp(pt,[90,160],[-.016,.14])),
+        "qmtop": np.interp(pt,[160,500],[0.,.37]),
+    }
+
+
 def th1(name, edges, value, var):
     x = (edges[:-1]+edges[1:])/2
     axis = to_TAxis("xaxis", "", len(x), edges[0], edges[-1], edges)
@@ -77,6 +103,8 @@ def read(path, proc, args, edges, alt=False):
                 fields |= optional.intersection(t.keys())
                 if proc in ("ggH_hmm","qqH_hmm") and CAT in t:
                     fields.add(CAT)
+                if proc == "ggH_hmm" and args.ggh_thu:
+                    fields.update(GG_FIELDS)
                 if proc == "qqH_hmm" and args.vbf_thu:
                     if FINE not in t:
                         raise KeyError(f"{path}: VBF THU requires {FINE}")
@@ -174,6 +202,10 @@ def read(path, proc, args, edges, alt=False):
                                 fill("alphaSAcceptanceDown", 1-delta)
                         for i, ratio in enumerate((v[:,1:101]/v[:,:1]).T):
                             fill("@pdf"+str(i), ratio)
+                if proc == "ggH_hmm" and args.ggh_thu:
+                    for name,delta in ggh_deltas(a).items():
+                        fill("THU_ggH_"+name+"Up", 1+delta)
+                        fill("THU_ggH_"+name+"Down", 1-delta)
                 if FINE in a:
                     fine = ak.to_numpy(a[FINE])
                     if not np.isin(fine, np.arange(200,225)).all():
@@ -225,10 +257,11 @@ def build(parts, alt, proc, region, args, edges, notes):
                     np.testing.assert_allclose(projection(str(i)), h["@scale"+str(i)], atol=1.e-8)
             else:
                 basis = {k:v for k,v in basis.items() if "_scale" not in k}
-            out.update(basis)
+            if args.htxs_diagnostics:
+                out.update(basis)
         else:
             notes.append(f"{proc} no HTXS categories")
-        if not args.stxs.get(proc) and not (proc=="qqH_hmm" and args.vbf_thu):
+        if not args.stxs.get(proc) and not (proc=="qqH_hmm" and args.vbf_thu) and not (proc=="ggH_hmm" and args.ggh_thu):
             notes.append(f"{proc} no calibrated STXS nuisances supplied, using MC theory only")
 
     def derived(key, v):
@@ -291,19 +324,21 @@ def main():
     p.add_argument("--mass",default="diMufsr_kit_BSC_mass")
     p.add_argument("--region",choices=["SR","SB","all"],default="all")
     p.add_argument("--no-dy-shifts", action="store_true", help="Omit DY JES/JER only for legacy skims")
+    p.add_argument("--htxs-diagnostics", action="store_true", help="Include raw HTXS category projections")
     p.add_argument("--no-shifts",action="store_true")
     p.add_argument("--jet-weights",action="store_true")
     p.add_argument("--config",type=Path)
     p.add_argument("--pdf",choices=["both","hessian","replicas"],default="both")
     args = p.parse_args()
     cfg = json.loads(args.config.read_text()) if args.config else {}
-    unknown = set(cfg)-{"vbf_thu","files","alternatives","sums","stxs","ratios","edges"}
+    unknown = set(cfg)-{"ggh_thu","vbf_thu","files","alternatives","sums","stxs","ratios","edges"}
     if unknown:
         raise ValueError(f"Unknown config keys: {unknown}")
     args.methods = ["hessian","replicas"] if args.pdf=="both" else [args.pdf]
     args.regions = ["SR","SB"] if args.region=="all" else [args.region]
     args.sums = cfg.get("sums",{})
     args.stxs = cfg.get("stxs",{})
+    args.ggh_thu = cfg.get("ggh_thu",False)
     args.vbf_thu = {}
     if cfg.get("vbf_thu", False):
         # Bertella & Haddad, DOI 10.5281/zenodo.4354861. Signed MIXED weights.
