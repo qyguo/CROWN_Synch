@@ -112,7 +112,7 @@ region's shape file.
 ## Compare old, A and B
 
 Run bash scripts/run_pdf_comparison_2024.sh all from the checkout with theory_sums/.
-Override DNN_DIR, OUTPUT_DIR or DY_SHIFTS=1 for updated DY skims.
+DY JES/JER are enabled by default for old, A, B and all. Only set DY_SHIFTS=0 for legacy inputs. Override DNN_DIR and OUTPUT_DIR as needed.
 Both programs take --pdf-mode old|A|B|all (default old). Use both regions.
 Each card uses a separate ROOT file. The unsuffixed card is old. Do not fit
 several versions simultaneously. The group definitions follow active nuisances.
