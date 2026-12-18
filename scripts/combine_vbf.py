@@ -7,6 +7,7 @@ import awkward as ak
 import numpy as np
 import uproot
 from uproot.writing.identify import to_TH1x, to_TAxis
+import pdf_modes
 from pdfx import templates, six
 from skim_vbf import TREE
 
@@ -284,6 +285,8 @@ def build(parts, alt, proc, region, args, edges, notes):
                      else members.std(axis=0,ddof=1))
             for sign, direction in ((1,"Up"),(-1,"Down")):
                 derived(f"pdf_{method}_{proc}{direction}", nom+sign*delta)
+            if args.pdf_mode in ("A","B"):
+                continue
             try:
                 fitted, _ = templates(np.vstack((nom,nom,members)), edges, method)
             except ValueError as exc:
@@ -329,7 +332,14 @@ def main():
     p.add_argument("--jet-weights",action="store_true")
     p.add_argument("--config",type=Path)
     p.add_argument("--pdf",choices=["both","hessian","replicas"],default="both")
+    p.add_argument("--pdf-mode",choices=["old","A","B","all"],default="old")
+    p.add_argument("--pca-components",type=int,help="Optional cap. Default keeps full numerical rank.")
     args = p.parse_args()
+    if args.pdf_mode!="old" and (args.pdf=="replicas" or args.region!="all"):
+        p.error("A/B use Hessian members and require both SR and SB")
+    if args.pca_components is not None and (args.pca_components<1 or args.pdf_mode not in ("B","all")):
+        p.error("A positive PCA cap requires B or all")
+    diagnostics = {}
     cfg = json.loads(args.config.read_text()) if args.config else {}
     unknown = set(cfg)-{"ggh_thu","vbf_thu","files","alternatives","sums","stxs","ratios","edges"}
     if unknown:
@@ -375,6 +385,10 @@ def main():
                 path(n).name in args.sums for n in names):
             raise ValueError(f"Incomplete inclusive sums for {proc}")
         parts = [read(path(n),proc,args,edges) for n in names]
+        extra = {}
+        if args.pdf_mode!="old" and proc in pdf_modes.GROUPS:
+            extra, diagnostics[proc] = pdf_modes.make(parts,proc,args,edges)
+            print(proc, "PDF covariance relative error", {k:v["covariance_relative_error"] for k,v in diagnostics[proc].items()})
         alt = None
         if alternatives.get(proc):
             label, filename = alternatives[proc]
@@ -383,6 +397,7 @@ def main():
             alt = label, read(path(filename),proc,args,edges,True)[0]
         for r in args.regions:
             out = build(parts,alt,proc,r,args,edges,notes[r])
+            out.update(extra.get(r,{}))
             for k,v in out.items():
                 name = proc+("_"+k if k else "")
                 if name in outputs[r]:
@@ -396,7 +411,7 @@ def main():
         with uproot.recreate(target) as f:
             for name,(value,var) in sorted(shapes.items()):
                 f[name] = th1(name, edges, value, var)
-        report = dict(notes=notes[r], settings={**vars(args),"vbf_thu":bool(args.vbf_thu)}, integrals={k:float(v[0].sum()) for k,v in shapes.items()})
+        report = dict(pdf_closure=diagnostics, notes=notes[r], settings={**vars(args),"vbf_thu":bool(args.vbf_thu)}, integrals={k:float(v[0].sum()) for k,v in shapes.items()})
         target.with_suffix(".json").write_text(json.dumps(report,indent=2,default=str))
         print(target,len(shapes),"shapes")
         for note in notes[r]:

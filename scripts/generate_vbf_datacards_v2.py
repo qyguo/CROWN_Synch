@@ -5,6 +5,8 @@
 from __future__ import annotations
 
 import argparse
+import re
+from copy import copy
 from pathlib import Path
 import tempfile
 import numpy as np
@@ -68,7 +70,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--exclude-rare", action="store_true", help="Drop rare_hmm in both channels and the packed ROOT file")
     parser.add_argument("--auto-rebin", action="store_true",
                         help="Merge adjacent bins within each region until all templates are nonnegative")
+    parser.add_argument("--pdf-mode",choices=["old","A","B","all"],default="old")
     args = parser.parse_args()
+    if args.pdf_mode!="old" and args.pdf!="hessian":
+        parser.error("A/B require --pdf hessian")
     args.processes = tuple(p for p in PROCESSES if not (args.exclude_rare and p == "rare_hmm"))
     return args
 
@@ -118,8 +123,22 @@ def mappings(era, args):
                         "DYJ2":"DY", "EWKZ":"EWKZ"}.items():
         # Run 2 VBF card applies PDFX only to DYJ2 among DY processes.
         if proc != "DYJ01":
-            for i in range(3):
-                add(f"PDFX{i}{group}", proc, f"PDF{proc}_{args.pdf}{i}")
+            if args.pdf_mode=="B":
+                indices = []
+                for region in REGIONS:
+                    path = args.shape_dir/f"{args.prefix}_vbfHmm_dnn_t_{region}_{era}_domain_withSyst_splitDY.root"
+                    with uproot.open(path) as f:
+                        pattern = re.compile(fr"{proc}_PDFB([0-9]+){group}Up")
+                        indices.append(sorted(int(m[1]) for k in f.keys(cycle=False)
+                                              if (m:=pattern.fullmatch(k))))
+                if not indices[0] or any(v!=list(range(len(indices[0]))) for v in indices):
+                    raise ValueError(f"Missing or inconsistent PCA shapes for {proc}. Run combine_vbf.py --pdf-mode all")
+                for i in indices[0]:
+                    add(f"PDFPC{i}{group}_{era}",proc,f"PDFB{i}{group}")
+            else:
+                for i in range(3):
+                    src = f"PDFA{i}{group}" if args.pdf_mode=="A" else f"PDF{proc}_{args.pdf}{i}"
+                    add(f"PDFX{i}{group}",proc,src)
         if args.alpha_s:
             add("alphaS", proc, "alphaSAcceptance" if proc.endswith("_hmm") else "alphaS")
     for proc in ("DYJ01","DYJ2","EWKZ","Top","VV"):
@@ -242,15 +261,39 @@ def render_card(era, prefix, rows, root_file, processes):
         lines.append(f"{name} autoMCStats 0 1 1")
     #lines.append(nuisance(XSecNor, "lnN", values_for_processes(processes, {"DYJ01"}, value="0.8"),))
 
+    exp = [k for k in rows if k.startswith(("jer","jes")) or k in (*COMMON_SHAPES,"pileup")]
+    groups = {"theory":["BR_mm"]+[k for k in rows if k not in exp],
+              "experimental":exp+[k for k,_ in LUMI_NUISANCES[era]],
+              "NormDYJ01":[f"XSecAndNorm{era}DY"],
+              "PDF":[k for k in rows if k.startswith("PDF") or k=="alphaS"],
+              "THU_VBF":[k for k in rows if k.startswith("THU_VBF_")],
+              "THU_ggH":[k for k in rows if k.startswith("THU_ggH_")],
+              "QCDscale":[k for k in rows if k.startswith("LHE")],
+              "PS":[k for k in rows if k in ("VBFPS","EWKPS","ISR","FSR")],
+              "JES":[k for k in rows if k.startswith("jes")],
+              "JER":[k for k in rows if k.startswith("jer")],
+              "MuonEff":list(COMMON_SHAPES),"Lumi":[k for k,_ in LUMI_NUISANCES[era]]}
+    for group, names in groups.items():
+        if names:
+            lines.append(f"{group} group = " + " ".join(names))
     return "\n".join(lines) + "\n"
 
 
 def main() -> None:
     args = parse_args()
+    modes = ("A","B","old") if args.pdf_mode=="all" else (args.pdf_mode,)
+    for mode in modes:
+        selected = copy(args)
+        selected.pdf_mode = mode
+        generate(selected)
+
+
+def generate(args):
     eras = ERAS if args.era == "all" else (args.era,)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     for era in eras:
-        output = args.output_dir / f"vbfHmm_dnn_{era}_v2.txt"
+        suffix = "" if args.pdf_mode=="old" else "_"+args.pdf_mode
+        output = args.output_dir / f"vbfHmm_dnn_{era}_v2{suffix}.txt"
         root = output.with_suffix(".inputs.root")
         rows = mappings(era,args)
         card = render_card(era,args.prefix,rows,root.name,args.processes)

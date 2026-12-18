@@ -108,3 +108,24 @@ HTXS_njets30 and HTXS_Higgs_pt. This is a legacy prescription applied to
 2024. VBF3j is included alongside VBF2j. Avoid duplicating scale effects
 with independent LHE scale nuisances. Use $PROCESS_$SYSTEMATIC in each
 region's shape file.
+
+## Compare old, A and B
+
+Run bash scripts/run_pdf_comparison_2024.sh all from the checkout with theory_sums/.
+Override DNN_DIR, OUTPUT_DIR or DY_SHIFTS=1 for updated DY skims.
+Both programs take --pdf-mode old|A|B|all (default old). Use both regions.
+Each card uses a separate ROOT file. The unsuffixed card is old. Do not fit
+several versions simultaneously. The group definitions follow active nuisances.
+
+A keeps the exact Hessian rate per region. It subtracts the first-order rate
+from each signed member response, projects onto yield-centered linear and
+quadratic shapes orthogonal under inverse sumw2, and adds the coefficients
+in quadrature separately. It assumes shared directions across SR and SB.
+It discards correlations between coefficients and residual components.
+
+B uses SVD of the signed member-by-bin matrix across SR and SB. Keep full
+rank to reproduce the Hessian covariance before rebinning. Use --pca-components
+on combine_vbf.py only to test truncation. The JSON pdf_closure reports
+absolute yield sigmas and relative Frobenius covariance residuals. B modes
+are year-specific because separately fitted bases cannot be identified by
+index across years. For a correlated multi-era fit use a joint decomposition.
