@@ -958,3 +958,16 @@ JetEnergyCorrection_data_2024_JetOnlyVeto = ProducerGroup(
     call=None, input=None, output=None, scopes=["global"],
     subproducers=[JetPtCorrection_data_2024_JetOnlyVeto, JetMassCorrection],
 )
+
+JetPtCorrection_data_Run3_JetOnlyVeto = Producer(
+    name="JetPtCorrection_data_Run3_JetOnlyVeto",
+    call="physicsobject::jet::JetPtCorrection_data_2024({df}, {output}, {input}, {jet_jec_file}, {jet_jes_tag_data}, {jet_jec_algo}, {jet_veto_map}, {jet_veto_tag}, false, {jet_residual_fix30})",
+    input=JetPtCorrection_data_2024_JetOnlyVeto.input["global"],
+    output=[q.Jet_pt_corrected],
+    scopes=["global"],
+)
+JetEnergyCorrection_data_Run3_JetOnlyVeto = ProducerGroup(
+    name="JetEnergyCorrection_data_Run3_JetOnlyVeto",
+    call=None, input=None, output=None, scopes=["global"],
+    subproducers=[JetPtCorrection_data_Run3_JetOnlyVeto, JetMassCorrection],
+)

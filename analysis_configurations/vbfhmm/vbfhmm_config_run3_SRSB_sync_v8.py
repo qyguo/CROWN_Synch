@@ -44,8 +44,8 @@ def build_config(
     available_scopes: List[str],
     *, htxs_samples=("gghmm", "vbfhmm"), baseline=False, veto_events=False, mass_window=(50., 200.),
 ):
-    if era != "2024":
-        raise ValueError("This configuration is validated for 2024 only")
+    if era not in ("2022", "2022EE", "2023", "2023BPix", "2024", "2025", "2026"):
+        raise ValueError(f"Unsupported Run 3 era: {era}")
     split_pt = 30.0
 
     configuration = Configuration(
@@ -778,6 +778,11 @@ def build_config(
                         "2026": '"Summer24Prompt26_RunBCD_V1"',
                     }
             ),
+            "jet_residual_fix30": EraModifier({
+                "2022": False, "2022EE": False,
+                "2023": False, "2023BPix": False,
+                "2024": True, "2025": True, "2026": True,
+            }),
             "jet_horn_veto": EraModifier(
                 {
                     "2016preVFP": False,
@@ -1082,7 +1087,7 @@ def build_config(
     )
     """
     # Select the correction before constructing any corrected-pT jet masks.
-    jet_corrections = ([jets.JetEnergyCorrection_data_2024_JetOnlyVeto]
+    jet_corrections = ([jets.JetEnergyCorrection_data_Run3_JetOnlyVeto]
                        if sample == "data" else [sel.JetPtMC, jets.JetMassCorrection])
 
     configuration.add_producers(
@@ -1615,21 +1620,11 @@ def build_config(
                 update_output=False,
             ),
         )
-    if (era == "2024") and sample == "data":
+    if sample == "data":
         configuration.add_modification_rule(
             "global",
             AppendProducer(
                 producers=[event.JSONFilter,],
-                samples=["data"],
-                update_output=False,
-            ),
-        )
-    if (era == "2025" or era == "2026") and sample == "data":
-        configuration.add_modification_rule(
-            "global",
-            AppendProducer(
-                producers=[event.JSONFilter,],
-                #producers=[event.JSONFilter,],
                 samples=["data"],
                 update_output=False,
             ),

@@ -2353,7 +2353,7 @@ JetPtCorrection_data_2024(ROOT::RDF::RNode df,
                           const std::string &jec_algo,
                           const std::string &jet_veto_map,
                           const std::string &jet_veto_tag,
-                          bool event_veto) {
+                          bool event_veto, bool fix30) {
   auto jet_veto_map_evaluator =
       correction::CorrectionSet::from_file(jet_veto_map)->at(jet_veto_tag);
 
@@ -2456,16 +2456,19 @@ JetPtCorrection_data_2024(ROOT::RDF::RNode df,
 
               float cL2 = 1.0f;
               if (std::abs(phi) < 3.1416f)
-                cL2 = L2_eval->evaluate({eta, phi, pt_L1});
+                cL2 = L2_eval->inputs().size() == 2
+                    ? L2_eval->evaluate({eta, pt_L1})
+                    : L2_eval->evaluate({eta, phi, pt_L1});
               const float pt_L2 = pt_L1 * cL2;
 
               const float cL3 = L3_eval->evaluate({eta, pt_L2});
               const float pt_L3 = pt_L2 * cL3;
 
-              const float pt_for_res = clipPtForResidualAfterL2Rel(pt_L2, eta);
-              float cRes = 1.0f;
-              if (float(run_value) >= 379412.0 && float(run_value) < 387121.0)
-                cRes = Res_eval->evaluate({float(run_value), eta, pt_for_res});
+              const float pt_for_res = fix30 ? clipPtForResidualAfterL2Rel(pt_L2, eta) : pt_L2;
+              // Run is a payload input when requested, never a selection cut.
+              const float cRes = Res_eval->inputs().size() == 2
+                  ? Res_eval->evaluate({eta, pt_for_res})
+                  : Res_eval->evaluate({float(run_value), eta, pt_for_res});
 
               corr_pt = pt_L3 * cRes;
             }
