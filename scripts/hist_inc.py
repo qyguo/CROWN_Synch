@@ -7,14 +7,13 @@ import uproot
 from uproot.writing.identify import to_TH1x, to_TAxis
 
 CFG = Path(__file__).with_name("binning.json")
-REG = {"ZSB":"is_ZCR", "HSB":"is_SB", "SR":"is_SR"}
+REG = ("ZSB", "HSB", "SR")
 CAT = {"ggF":"is_GGH", "VBF":"is_VBF"}
 FILES = {
     "ggH":["GluGluHToMuMu_M125_amcatnloFXFX"],
     "VBF":["VBFHToMuMu_M125"],
     "VH":["WminusHto2Mu_M-125","WplusHto2Mu_M-125","qqZHto2Mu_M-125"],
     "ttH":["TTHto2Mu_M-125"],
-    "EWKZ":["EWK_LLJJ_M105To160"],
     "TTbar":["TTto4Q","TTtoLNu2Q","TTto2L2Nu"],
     "Data":["data"],
 }
@@ -64,6 +63,8 @@ def run(folder,output,config=CFG,z_mass=False,step=100000):
           for k,spec in cfg["variables"].items()}
     inputs=[(s,name,tuple(REG)) for s,names in FILES.items() for name in names]
     inputs.extend(("DY",name,regions) for name,regions in DY.items())
+    inputs.extend([("EWKZ", "EWK_LLJJ_M50", ("ZSB",)),
+                   ("EWKZ", "EWK_LLJJ_M105To160", ("HSB", "SR"))])
     paths=[folder/(name+".root") for _,name,_ in inputs]
     missing=[str(p) for p in paths if not p.is_file()]
     if missing:
@@ -74,7 +75,7 @@ def run(folder,output,config=CFG,z_mass=False,step=100000):
         print("[read]",path,regions,flush=True)
         with uproot.open(path) as f:
             tree=f["ntuple"]
-            cols=set(BR.values())|set(CAT.values())|set(REG.values())|{"njets","trg_single_mu24"}
+            cols=set(BR.values())|set(CAT.values())|{"is_ZCR","njets","trg_single_mu24"}
             if s!="Data":
                 cols.add("eventWeight")
             if s=="DY" and "ZSB" not in regions and "genvbffilter_flag" in tree:
@@ -96,9 +97,17 @@ def run(folder,output,config=CFG,z_mass=False,step=100000):
                     pz[two]+=pt*np.sinh(eta)
                 v["ptjj"]=np.hypot(px,py)
                 v["etajj"]=np.arcsinh(pz/np.maximum(v["ptjj"],1e-12))
+                m = v["mll"]
+                # Assign both shared endpoints to SR. Blind data in every observable.
+                sr = (m >= 120) & (m <= 130)
+                region_masks = {"ZSB": a["is_ZCR"] == 1, "SR": sr,
+                                "HSB": (m >= 110) & (m <= 150) & ~sr}
+                keep = a["trg_single_mu24"] == 1
+                if s == "Data":
+                    keep &= (m < 115) | (m > 135)
                 for r in regions:
                     for c,flag in CAT.items():
-                        sel=(a[REG[r]]==1)&(a[flag]==1)&(a["trg_single_mu24"]==1)
+                        sel=region_masks[r] & (a[flag] == 1) & keep
                         masks=[sel,sel&(n>=1),sel&two]
                         for k in cfg["variables"]:
                             count=2 if k.endswith("jj") or k.startswith("jet2") else int(k.startswith("jet1"))
