@@ -796,7 +796,7 @@ def build_config(
                     "2023BPix": True,
                     "2024": True,
                     "2025": True,
-                    "2026": False,
+                    "2026": True,
                 }
             ),
             "jet_horn_eta_min": 2.5,
@@ -814,7 +814,7 @@ def build_config(
                     "2023BPix": True,
                     "2024": True,
                     "2025": True,
-                    "2026": False,
+                    "2026": True,
                 }
             ),
         },
