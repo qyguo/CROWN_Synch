@@ -717,8 +717,8 @@ def build_config(
             ),
             "jet_jes_tag_data":EraModifier(
                 {
-                    "2022": '"Summer22_22Sep2023_RunCD_V4_DATA"',
-                    "2022EE": '"Summer22EE_22Sep2023_RunG_V4_DATA"',
+                    "2022": '"Summer22_22Sep2023_V4_DATA"',
+                    "2022EE": '"Summer22EE_22Sep2023_V4_DATA"',
                     "2023": '"Summer23Prompt23_V4_DATA"',
                     "2023BPix": '"Summer23BPixPrompt23_V4_DATA"',
                     #"2024": '"Summer24Prompt24_V2_DATA"',
