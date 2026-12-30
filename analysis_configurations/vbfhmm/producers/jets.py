@@ -345,15 +345,15 @@ JetPUIDCut = Producer(
     output=[q.jet_puid_mask],
     scopes=["global"],
 )
-BTagCutLoose = Producer(
-    name="BTagCutLoose",
+BTagCutLooseV12 = Producer(
+    name="BTagCutLooseV12",
     call="physicsobject::jet::CutRawID({df}, {input}, {output}, {btag_cut_loose})",
     input=[nanoAOD.BJet_discriminator],
     output=[],
     scopes=["global"],
 )
-BTagCutMedium = Producer(
-    name="BTagCutMedium",
+BTagCutMediumV12 = Producer(
+    name="BTagCutMediumV12",
     call="physicsobject::jet::CutRawID({df}, {input}, {output}, {btag_cut_medium})",
     input=[nanoAOD.BJet_discriminator],
     output=[],
@@ -670,6 +670,23 @@ GoodBJetsMedium = ProducerGroup(
     subproducers=[BTagCutMedium],
 )
 
+GoodBJetsLooseV12 = ProducerGroup(
+    name="GoodBJetsLooseV12",
+    call="physicsobject::CombineMasks({df}, {output}, {input})",
+    input=[q.good_jets_mask],
+    output=[q.good_bjets_mask_loose],
+    scopes=["global"],
+    subproducers=[BJetPtCut, BJetEtaCut, BTagCutLooseV12],
+)
+GoodBJetsMediumV12 = ProducerGroup(
+    name="GoodBJetsMediumV12",
+    call="physicsobject::CombineMasks({df}, {output}, {input})",
+    input=[q.good_bjets_mask_loose],
+    output=[q.good_bjets_mask_medium],
+    scopes=["global"],
+    subproducers=[BTagCutMediumV12],
+)
+
 NumberOfLooseB = Producer(
     name="NumberOfLooseB",
     call="quantities::NumberOfGoodObjects({df}, {output}, {input})",
@@ -970,4 +987,11 @@ JetEnergyCorrection_data_Run3_JetOnlyVeto = ProducerGroup(
     name="JetEnergyCorrection_data_Run3_JetOnlyVeto",
     call=None, input=None, output=None, scopes=["global"],
     subproducers=[JetPtCorrection_data_Run3_JetOnlyVeto, JetMassCorrection],
+)
+
+JetIDBitsV12 = Producer(
+    name="JetIDBitsV12",
+    call="physicsobject::jet::JetIdTightLepVeto_Cut_v12({df}, {output}, {input})",
+    input=JetIdTightLepVeto_Cut.input["global"],
+    output=[q.jet_id_v15], scopes=["global"],
 )

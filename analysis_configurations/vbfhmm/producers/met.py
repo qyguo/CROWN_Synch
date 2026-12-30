@@ -57,3 +57,9 @@ MetBasics = ProducerGroup(
 #        # BuildGenMetVector,
 #    ],
 #)
+
+from ..quantities import nanoAOD_v12 as v12
+BuildPFMetVectorV12 = Producer(
+    name="BuildPFMetVectorV12", call=BuildPFMetVector.call,
+    input=[v12.PFMET_pt, v12.PFMET_phi], output=[q.pfmet_p4], scopes=["global"],
+)

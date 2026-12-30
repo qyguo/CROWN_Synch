@@ -411,6 +411,31 @@ ROOT::RDF::RNode JetIdTightLepVeto_Cut(ROOT::RDF::RNode df,
     // Return the updated RNode
     return df1;
 }
+ROOT::RDF::RNode JetIdTightLepVeto_Cut_v12(ROOT::RDF::RNode df,
+                                       const std::string &output_col,
+                                       const std::string &jet_eta,
+                                       const std::string &jet_jetId,
+                                       const std::string &jet_neHEF,
+                                       const std::string &jet_neEmEF,
+                                       const std::string &jet_muEF,
+                                       const std::string &jet_chEmEF)
+{
+    // Preserve the 2 (tight) and 4 (tight lepton veto) bits used downstream.
+    return df.Define(output_col, [](const ROOT::RVec<float>& eta,
+            const ROOT::RVec<UChar_t>& id, const ROOT::RVec<float>& nhf,
+            const ROOT::RVec<float>& nem, const ROOT::RVec<float>& mu,
+            const ROOT::RVec<float>& cem) {
+        ROOT::RVec<UChar_t> bits(eta.size(), 0);
+        for (size_t i = 0; i < eta.size(); ++i) {
+            const auto a = std::abs(eta[i]);
+            if (!(id[i] & 2)) continue;
+            if (a > 2.7 && a <= 3.0 && nhf[i] >= 0.99) continue;
+            if (a > 3.0 && nem[i] >= 0.4) continue;
+            bits[i] = (a > 2.7 || (mu[i] < 0.8 && cem[i] < 0.8)) ? 6 : 2;
+        }
+        return bits;
+    }, {jet_eta, jet_jetId, jet_neHEF, jet_neEmEF, jet_muEF, jet_chEmEF});
+}
 ///// NanoAODv13, 14, 15 jet_ID
 /////  https://twiki.cern.ch/twiki/bin/viewauth/CMS/JetID13p6TeV#nanoAOD_Flags
 ROOT::RDF::RNode JetIdTightLepVeto_Cut_v15(ROOT::RDF::RNode df,
@@ -3280,6 +3305,7 @@ JetPtCorrection_2022_v15_v3(ROOT::RDF::RNode df, const std::string &corrected_je
     //} catch (const std::exception &) {
     //  return (float)crown::evaluate(L2_eval, {eta, pt, rho});
     //}
+    if (L2_eval->inputs().size() == 2) return (float)crown::evaluate(L2_eval, {eta, pt});
     return (float)crown::evaluate(L2_eval, {eta, phi, pt});
   };
 
@@ -3298,13 +3324,19 @@ JetPtCorrection_2022_v15_v3(ROOT::RDF::RNode df, const std::string &corrected_je
   };
 
   auto JER_SF_evaluator = cset->at(jer_tag + "_ScaleFactor_" + jec_algo);
-  auto JER_SF_unc_evaluator = cset->at(jer_tag + "_SFUncertainty_" + jec_algo);
+  const bool categorical = JER_SF_evaluator->inputs().back().type() == correction::Variable::VarType::string;
+  auto JER_SF_unc_evaluator = categorical ? nullptr : cset->at(jer_tag + "_SFUncertainty_" + jec_algo);
 
   auto JetEnergyResolutionSF =
       [JER_SF_evaluator, JER_SF_unc_evaluator](
           float eta, float pt, const std::string &shift) -> float {
         if (std::abs(eta) >= 5.191f) return 1.0f;
 
+        if (!JER_SF_unc_evaluator) {
+          if (JER_SF_evaluator->inputs().size() == 2)
+            return (float)crown::evaluate(JER_SF_evaluator, {eta, shift});
+          return (float)crown::evaluate(JER_SF_evaluator, {eta, pt, shift});
+        }
         const float sf = (float)crown::evaluate(JER_SF_evaluator, {eta, pt});
         const float unc = (float)crown::evaluate(JER_SF_unc_evaluator, {eta, pt});
 

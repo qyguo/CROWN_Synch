@@ -46,6 +46,7 @@ def build_config(
 ):
     if era not in ("2022", "2022EE", "2023", "2023BPix", "2024", "2025", "2026"):
         raise ValueError(f"Unsupported Run 3 era: {era}")
+    v12 = era in ("2022", "2022EE", "2023", "2023BPix")
     split_pt = 30.0
 
     configuration = Configuration(
@@ -1109,19 +1110,19 @@ def build_config(
             # vbfhmm muon Rochester corr, FSR recovery added
             # GeoFit? TODO
             electrons.BaseElectrons,
-            jets.JetIdTightLepVeto_Cut_v15,
+            jets.JetIDBitsV12 if v12 else jets.JetIdTightLepVeto_Cut_v15,
             *([sel.MapEventFilter] if veto_events else []),
             *jet_corrections,
             sel.GoodJets,
-            jets.GoodBJetsLoose,
-            jets.GoodBJetsMedium,
+            jets.GoodBJetsLooseV12 if v12 else jets.GoodBJetsLoose,
+            jets.GoodBJetsMediumV12 if v12 else jets.GoodBJetsMedium,
             ####
             jets.NumberOfGoodJets,
             jets.NumberOfLooseB, # vh count loose bjets for ttH veto
             jets.NumberOfMediumB, # vh count medium bjets for ttH veto
             #event.VetottHLooseB, # vh veto ttH no more than 1 loose bjet
             #event.VetottHMediumB, # vh veto ttH no more than 1 medium bjet
-            met.MetBasics, # build met vector for calculation
+            *([met.BuildPFMetVectorV12, met.BuildMetVector] if v12 else [met.MetBasics]), # build met vector for calculation
             met.BuildGenMetVector,
             jets.JetCollection,
             jets.Calc_MHT,
@@ -1157,8 +1158,7 @@ def build_config(
             jets.Jet1_rawMass,
             jets.Jet2_rawpT,
             jets.Jet2_rawMass,
-            jets.Jet1_puIdDisc,
-            jets.Jet2_puIdDisc,
+            *([] if v12 else [jets.Jet1_puIdDisc, jets.Jet2_puIdDisc]),
         ],
     )
     configuration.add_producers(
@@ -1329,8 +1329,7 @@ def build_config(
             q.jet1_rawMass,
             q.jet2_rawpT,
             q.jet2_rawMass,
-            q.jet1_puIdDisc,
-            q.jet2_puIdDisc,
+            *([] if v12 else [q.jet1_puIdDisc, q.jet2_puIdDisc]),
 
             q.jet2_pt,
             q.jet2_eta,
@@ -1557,14 +1556,21 @@ def build_config(
     if sample == "data":
         configuration.add_producers("vbfhmm", sel.UnitWeights)
     else:
-        configuration.add_config_parameters("vbfhmm", {
-            "perjet_weight_file": f"data/perjetweights/v2/hmm_perjet_{era}.json.gz",
-            "isomu24_plateau_pt": 26.0,
-        })
-        configuration.add_producers("vbfhmm", [
-            sel.TriggerApprox, sel.JetFactors, sel.NominalFactors, sel.ProcessFactors])
-        configuration.add_outputs("vbfhmm", [
-            q.dimuon_fsr_kit_bsc_pt, *sel.Vectors])
+        if v12:
+            import warnings
+            warnings.warn(f"{era}: no v2 per-jet payload supplied. w_perjet, w_DY and w_wjets are unity.")
+            configuration.add_config_parameters("vbfhmm", {"isomu24_plateau_pt": 26.0})
+            configuration.add_producers("vbfhmm", [sel.TriggerApprox, *sel.UnitWeights[1:]])
+            configuration.add_outputs("vbfhmm", [q.dimuon_fsr_kit_bsc_pt])
+        else:
+            configuration.add_config_parameters("vbfhmm", {
+                "perjet_weight_file": f"data/perjetweights/v2/hmm_perjet_{era}.json.gz",
+                "isomu24_plateau_pt": 26.0,
+            })
+            configuration.add_producers("vbfhmm", [
+                sel.TriggerApprox, sel.JetFactors, sel.NominalFactors, sel.ProcessFactors])
+            configuration.add_outputs("vbfhmm", [
+                q.dimuon_fsr_kit_bsc_pt, *sel.Vectors])
 
     # Pileup uncertainties: produce and store variations only for MC.
     if sample != "data":

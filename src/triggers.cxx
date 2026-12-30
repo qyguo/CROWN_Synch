@@ -763,10 +763,23 @@ ROOT::RDF::RNode GenerateDoubleTriggerORFlag_2022(
     } else {
         Logger::get("GenerateDoubleTriggerORFlag")
             ->debug("Found matching trigger: {}", matched_trigger_names[0]);
+        // NanoAOD v12 stores signed 32-bit filter bits, v15 stores ULong64_t.
+        const auto type = df.GetColumnType(triggerobject_bits);
+        std::string bits = triggerobject_bits;
+        if (type == "ROOT::VecOps::RVec<int>" || type == "ROOT::RVec<int>" ||
+            type == "ROOT::VecOps::RVec<Int_t>") {
+            bits = triggerflag_name + "_bits64";
+            df = df.Define(bits, [](const ROOT::RVec<int>& src) {
+                ROOT::RVec<unsigned long long> out;
+                out.reserve(src.size());
+                for (int x : src) out.push_back(static_cast<unsigned int>(x));
+                return out;
+            }, {triggerobject_bits});
+        }
         auto df1 =
             df.Define(triggerflag_name, triggermatch,
                       {matched_trigger_names[0], particle1_p4, particle2_p4,
-                       triggerobject_bits, triggerobject_id, triggerobject_pt,
+                       bits, triggerobject_id, triggerobject_pt,
                        triggerobject_eta, triggerobject_phi});
         return df1;
     }
