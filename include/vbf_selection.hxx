@@ -3,6 +3,7 @@
 #include "ROOT/RDataFrame.hxx"
 #include <Math/Vector4D.h>
 #include "correction.h"
+#include "muon_sf_payload.hxx"
 #include <cmath>
 #include <stdexcept>
 
@@ -67,7 +68,7 @@ inline ROOT::RDF::RNode MuonSplitSF(
     ROOT::RDF::RNode df, const std::string &out, const std::string &pt,
     const std::string &eta, const std::string &file, const std::string &low,
     const std::string &high, float split, const std::string &variation, float plateau = -1.f) {
-    auto corrections = correction::CorrectionSet::from_file(file);
+    auto corrections = crown::loadMuonSF(file);
     auto tight = corrections->at(low), loose = corrections->at(high);
     return df.Define(out, [=](float p, float e) {
         if (plateau >= 0 && (!(p > plateau) || !(std::abs(e) < 2.4))) return 1.;
