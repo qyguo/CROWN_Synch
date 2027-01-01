@@ -96,13 +96,30 @@ def main():
     p.add_argument("--pattern",default="*",help="Sample directory glob, e.g. Muon*")
     p.add_argument("--skip", action="append", default=[], help="Case-insensitive sample glob, repeatable")
     p.add_argument("--keep-going", action="store_true")
+    p.add_argument("--peer-dir", type=Path, help="Check each shared sample against the other year")
+    p.add_argument("--retry-failed", action="store_true", help="Only retry recorded failures")
     a = p.parse_args()
+    if a.retry_failed and not a.keep_going:
+        p.error("--retry-failed requires --keep-going")
+    if not a.i.is_dir() or (a.peer_dir and not a.peer_dir.is_dir()):
+        p.error("Missing input or peer directory")
+    state = a.o/".merge_failures"/a.y/("merge" if a.merge_only else a.mode)
+    def marker(name):
+        return state/(name+".txt")
+
+    def success(name):
+        if a.keep_going and not a.plan_only:
+            marker(name).unlink(missing_ok=True)
+
     failures = []
     def failed(name, stage, exc):
         if not a.keep_going:
             raise exc
         line = f"[FAILED] {a.y} {name} {stage}: {exc}"
         failures.append(line)
+        if not a.plan_only:
+            state.mkdir(parents=True, exist_ok=True)
+            marker(name).write_text(line+"\n")
         print(line, file=sys.stderr, flush=True)
 
     def skip(name):
@@ -115,6 +132,8 @@ def main():
     groups = {}
     for folder in sorted(base.glob(a.pattern)):
         if not folder.is_dir() or folder.name in ("After_hadd","skimmed_ntuples") or folder == a.o.resolve():
+            continue
+        if folder.name == ".merge_failures":
             continue
         if skip(folder.name):
             print(f"[excluded] {a.y} {folder.name}")
@@ -132,23 +151,48 @@ def main():
         try:
             key = identify(name)
         except ValueError as exc:
-            failed(name, "identify", exc)
+            if not a.retry_failed or marker(name).exists():
+                failed(name, "identify", exc)
             continue
         if skip(key):
             print(f"[excluded] {a.y} {name}")
             continue
         if key == "data":
             name = "Muon_"+a.y[2:]+".root"
-        groups.setdefault(name,[]).extend(files)
+        if not a.retry_failed or marker(name).exists():
+            groups.setdefault(name,[]).extend(files)
     if not groups and not a.keep_going:
         p.error("No sample directories matched")
     if shared:
-        for name in groups:
+        peers = {}
+        if a.peer_dir:
+            for folder in a.peer_dir.iterdir():
+                if not folder.is_dir() or folder.name in ("After_hadd","skimmed_ntuples"):
+                    continue
+                try:
+                    key = identify(folder.name+".root")
+                except ValueError:
+                    continue
+                if key != "data":
+                    tag = output_name(Path(folder.name+".root"), key)
+                    peers.setdefault(tag, []).append(folder)
+        for name in list(groups):
             key = identify(name)
             if key != "data" and (key in FILTER or a.shared_backgrounds_only or a.share_all_mc):
                 tag = key if key in FILTER else Path(output_name(Path(name),key)).stem
-                groups[name] = partition(groups[name], a.o/"manifests"/(tag+".json"), a.y)
-        if a.shared_backgrounds_only or a.share_all_mc:
+                try:
+                    if a.peer_dir:
+                        matches = peers.get(output_name(Path(name),key), [])
+                        if len(matches) != 1:
+                            raise ValueError(f"Expected one corresponding peer sample, got {matches}")
+                        other = sorted(f.name for f in matches[0].rglob("*.root"))
+                        if other != sorted(f.name for f in groups[name]):
+                            raise ValueError(f"Different ROOT filenames in {matches[0]}")
+                    groups[name] = partition(groups[name], a.o/"manifests"/(tag+".json"), a.y)
+                except Exception as exc:
+                    failed(name, "split", exc)
+                    del groups[name]
+        if not a.peer_dir and (a.shared_backgrounds_only or a.share_all_mc):
             tags = sorted(output_name(Path(n),identify(n)) for n in groups if identify(n) != "data")
             if not tags:
                 p.error("No shared MC samples found")
@@ -173,7 +217,8 @@ def main():
         jobs.setdefault(out, []).append((merged/name,key,files))
     for out, candidates in jobs.items():
         if len(candidates) > 1:
-            failed(out.name, "duplicate", ValueError([str(c[0]) for c in candidates]))
+            for src, _, _ in candidates:
+                failed(src.name, "duplicate", ValueError([str(c[0]) for c in candidates]))
             continue
         src,key,files = candidates[0]
         stage = "existing output"
@@ -188,6 +233,7 @@ def main():
                     if a.mode == "all" and key != "data" and not any(
                             k.startswith("data_two_jet_m110To150_VBF__") for k in f.keys()):
                         raise ValueError("Missing systematic trees")
+                success(src.name)
                 print(f"[existing] {out}")
                 continue
             if a.plan_only:
@@ -196,6 +242,7 @@ def main():
             merged.mkdir(parents=True,exist_ok=True)
             merge(files,src,key!="data",resume=a.keep_going)
             if a.merge_only:
+                success(src.name)
                 continue
             stage = "skim"
             skim.mkdir(parents=True,exist_ok=True)
@@ -207,12 +254,13 @@ def main():
                     cmd += ["--dy-filter",FILTER[key]]
                 subprocess.run(cmd,check=True)
                 target.replace(out)
+            success(src.name)
             print(f"[OK] {out}")
         except Exception as exc:
             failed(src.name, stage, exc)
     if a.keep_going:
         if not groups and not failures:
-            print(f"[warning] {a.y} no matching samples after exclusions")
+            print(f"[info] {a.y} no matching samples to process")
         print(f"[summary] {a.y} failures={len(failures)}")
         if failures:
             sys.exit(1)
