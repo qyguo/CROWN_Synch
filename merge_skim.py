@@ -1,5 +1,6 @@
 """Run from skim_26. Input layout: BASE/<sample name>/**/*.root."""
 import argparse
+from fnmatch import fnmatchcase
 import math
 import hashlib
 import json
@@ -22,7 +23,7 @@ def inspect(path, mc):
         return t.num_entries, math.fsum(weights), t.typenames()
 
 
-def merge(files, dest, mc):
+def merge(files, dest, mc, resume=False):
     total = empty = 0
     sums = []
     schema = None
@@ -45,12 +46,17 @@ def merge(files, dest, mc):
         print(f"[merge] {dest.name} entries={total} empty={empty} sumw={math.fsum(sums)}", flush=True)
         if not total:
             raise ValueError(f"No selected events in {dest.name}")
-        merged = Path(tmp)/dest.name
-        subprocess.run(["hadd","-O","-v","1","-n","64",str(merged),"@"+str(listing)],check=True)
+        reuse = resume and dest.exists()
+        merged = dest if reuse else Path(tmp)/dest.name
+        if not reuse:
+            subprocess.run(["hadd","-O","-v","1","-n","64",str(merged),"@"+str(listing)],check=True)
         n, sw, types = inspect(merged, mc)
         if n != total or types != schema or not math.isclose(sw,math.fsum(sums),rel_tol=1e-8,abs_tol=1e-8):
             raise ValueError(f"Merge verification failed: {dest} entries={n} sumw={sw}")
-        merged.replace(dest)
+        if reuse:
+            print(f"[reuse] {dest}")
+        else:
+            merged.replace(dest)
 
 
 def partition(files, manifest, year):
@@ -88,7 +94,20 @@ def main():
     p.add_argument("--plan-only", action="store_true", help="Write/check manifests without hadd or skim")
     p.add_argument("--merge-only",action="store_true")
     p.add_argument("--pattern",default="*",help="Sample directory glob, e.g. Muon*")
+    p.add_argument("--skip", action="append", default=[], help="Case-insensitive sample glob, repeatable")
+    p.add_argument("--keep-going", action="store_true")
     a = p.parse_args()
+    failures = []
+    def failed(name, stage, exc):
+        if not a.keep_going:
+            raise exc
+        line = f"[FAILED] {a.y} {name} {stage}: {exc}"
+        failures.append(line)
+        print(line, file=sys.stderr, flush=True)
+
+    def skip(name):
+        return any(fnmatchcase(name.lower(), pattern.lower()) for pattern in a.skip)
+
     shared = a.split_shared_dy or a.shared_backgrounds_only or a.share_all_mc
     if shared and a.y not in ("2025","2026"):
         p.error("Shared splitting requires 2025 or 2026")
@@ -96,6 +115,9 @@ def main():
     groups = {}
     for folder in sorted(base.glob(a.pattern)):
         if not folder.is_dir() or folder.name in ("After_hadd","skimmed_ntuples") or folder == a.o.resolve():
+            continue
+        if skip(folder.name):
+            print(f"[excluded] {a.y} {folder.name}")
             continue
         if a.shared_backgrounds_only:
             if not folder.name.lower().startswith(("dy","ttto2l2nu","ewk")):
@@ -107,10 +129,18 @@ def main():
         if not files:
             continue
         name = folder.name+".root"
-        if identify(name) == "data":
+        try:
+            key = identify(name)
+        except ValueError as exc:
+            failed(name, "identify", exc)
+            continue
+        if skip(key):
+            print(f"[excluded] {a.y} {name}")
+            continue
+        if key == "data":
             name = "Muon_"+a.y[2:]+".root"
         groups.setdefault(name,[]).extend(files)
-    if not groups:
+    if not groups and not a.keep_going:
         p.error("No sample directories matched")
     if shared:
         for name in groups:
@@ -140,22 +170,52 @@ def main():
     for name, files in groups.items():
         key = identify(name)
         out = skim/output_name(Path(name),key)
-        if out in jobs or out.exists() or (merged/name).exists():
-            p.error(f"Duplicate or existing output for {name}: {out}")
-        jobs[out] = (merged/name,key,files)
-    if a.plan_only:
-        return
-    merged.mkdir(parents=True,exist_ok=True)
-    for out,(src,key,files) in jobs.items():
-        merge(files,src,key!="data")
-        if a.merge_only:
+        jobs.setdefault(out, []).append((merged/name,key,files))
+    for out, candidates in jobs.items():
+        if len(candidates) > 1:
+            failed(out.name, "duplicate", ValueError([str(c[0]) for c in candidates]))
             continue
-        skim.mkdir(parents=True,exist_ok=True)
-        cmd = [sys.executable,str(Path(__file__).resolve().parent/"scripts/skim_vbf.py"),
-               "-i",str(src),"-o",str(out),"-y",a.y,"--mode",a.mode]
-        if key in FILTER:
-            cmd += ["--dy-filter",FILTER[key]]
-        subprocess.run(cmd,check=True)
+        src,key,files = candidates[0]
+        stage = "existing output"
+        try:
+            if not a.keep_going and (out.exists() or src.exists()):
+                raise FileExistsError(f"Existing output for {src.name}: {out} or {src}")
+            if not a.merge_only and out.exists():
+                with uproot.open(out) as f:
+                    tree = f["data_two_jet_m110To150_VBF"]
+                    if "eventWeight" not in tree:
+                        raise ValueError("Missing eventWeight")
+                    if a.mode == "all" and key != "data" and not any(
+                            k.startswith("data_two_jet_m110To150_VBF__") for k in f.keys()):
+                        raise ValueError("Missing systematic trees")
+                print(f"[existing] {out}")
+                continue
+            if a.plan_only:
+                continue
+            stage = "hadd"
+            merged.mkdir(parents=True,exist_ok=True)
+            merge(files,src,key!="data",resume=a.keep_going)
+            if a.merge_only:
+                continue
+            stage = "skim"
+            skim.mkdir(parents=True,exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=skim) as tmp:
+                target = Path(tmp)/out.name
+                cmd = [sys.executable,str(Path(__file__).resolve().parent/"scripts/skim_vbf.py"),
+                       "-i",str(src),"-o",str(target),"-y",a.y,"--mode",a.mode]
+                if key in FILTER:
+                    cmd += ["--dy-filter",FILTER[key]]
+                subprocess.run(cmd,check=True)
+                target.replace(out)
+            print(f"[OK] {out}")
+        except Exception as exc:
+            failed(src.name, stage, exc)
+    if a.keep_going:
+        if not groups and not failures:
+            print(f"[warning] {a.y} no matching samples after exclusions")
+        print(f"[summary] {a.y} failures={len(failures)}")
+        if failures:
+            sys.exit(1)
 
 
 if __name__ == "__main__":
