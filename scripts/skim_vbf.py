@@ -200,7 +200,12 @@ def skim(args):
         shifts = [] if quick or not mc else sorted(k[len("is_vbf_leading"):] for k in keys if k.startswith("is_vbf_leading__"))
         if mc and not quick and not shifts:
             raise ValueError("Missing shifted VBF flags, check baseline input")
-        vary = JETS + ["njets", "is_vbf_leading", "w_perjet"]
+        vary = JETS + ["njets", "is_vbf_leading"]
+        # v12 CROWN uses constant UnitWeights without JES/JER dependencies.
+        if args.year not in ("2022", "2022EE", "2023", "2023BPix"):
+            vary.append("w_perjet")
+        elif shifts and "w_perjet" not in keys:
+            raise KeyError("Missing nominal w_perjet for v12 MC")
         cols = {k for k in keys if not k.startswith(("fsrPhoton_", "dnn_")) and "__" not in k and t[k].typename in
                 ("float", "double", "bool", "int", "unsigned int", "long", "unsigned long",
                  "int64_t", "uint64_t", "uint32_t", "int32_t", "uint8_t", "int8_t", "uint16_t", "int16_t")}

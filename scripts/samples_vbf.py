@@ -93,7 +93,7 @@ SHORT_NAMES.update({
 
 def identify(path):
     s = Path(path).stem.lower()
-    if s.startswith(("muon","data_")) or s in data_samples:
+    if s.startswith(("muon","singlemuon","data_")) or s in data_samples:
         return "data"
     if s.startswith("dy") and "105to160" in s:
         if "no-vbf-fil" in s:
