@@ -39,6 +39,8 @@ SHORT_NAMES = {
     "THW-ctcvcp-Hto2Mu-5FS_M-125_":       "tHW_Hto2Mu_M-125",
 
     "TTto2L2Nu_":                  "TTTo2L2Nu",
+    "TTto4Q_":                     "TTto4Q",
+    "TTtoLNu2Q_":                  "TTtoLNu2Q",
     "TWminusto2L2Nu_":             "ST_tW_top",
     "TbarWplusto2L2Nu_":           "ST_tW_antitop",
     "TZQB-4FS_OnshellZ_":          "tZq",
