@@ -130,7 +130,12 @@ def main():
                 inventory.write_text(json.dumps(tags,indent=2))
         a.o = a.o/a.y
     merged = a.o/"After_hadd"
-    skim = a.o/"skimmed_ntuples"/("SRSB_"+a.mode)
+    if a.share_all_mc:
+        skim = base/"skimmed_ntuples"/f"SRSB_{a.mode}_shared"
+    else:
+        skim = a.o/"skimmed_ntuples"/("SRSB_"+a.mode)
+    if not a.merge_only:
+        print(f"[skim output] {skim}", flush=True)
     jobs = {}
     for name, files in groups.items():
         key = identify(name)
