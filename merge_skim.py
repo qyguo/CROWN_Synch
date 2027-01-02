@@ -1,5 +1,6 @@
 """Run from skim_26. Input layout: BASE/<sample name>/**/*.root."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from fnmatch import fnmatchcase
 import math
 import hashlib
@@ -123,10 +124,14 @@ def main():
     p.add_argument("--pattern",default="*",help="Sample directory glob, e.g. Muon*")
     p.add_argument("--skip", action="append", default=[], help="Case-insensitive sample glob, repeatable")
     p.add_argument("--rehadd", action="store_true", help="Rebuild merged files and rerun skim even when outputs exist")
+    p.add_argument("--jobs", "-j", type=int, default=1,
+                   help="Maximum concurrent sample pipelines per era (default 1)")
     p.add_argument("--keep-going", action="store_true")
     p.add_argument("--peer-dir", type=Path, help="Check each shared sample against the other year")
     p.add_argument("--retry-failed", action="store_true", help="Only retry recorded failures")
     a = p.parse_args()
+    if a.jobs < 1:
+        p.error("--jobs must be positive")
     if a.retry_failed and not a.keep_going:
         p.error("--retry-failed requires --keep-going")
     if not a.i.is_dir() or (a.peer_dir and not a.peer_dir.is_dir()):
@@ -247,12 +252,14 @@ def main():
         key = identify(name)
         out = skim/output_name(Path(name),key)
         jobs.setdefault(out, []).append((merged/name,key,files))
-    for out, candidates in jobs.items():
+    def process_sample(item):
+        out, candidates = item
         if len(candidates) > 1:
             for src, _, _ in candidates:
                 failed(src.name, "duplicate", ValueError([str(c[0]) for c in candidates]))
-            continue
+            return
         src,key,files = candidates[0]
+        print(f"[start] {a.y} {src.name}", flush=True)
         stage = "existing output"
         try:
             if not a.rehadd and not a.keep_going and (out.exists() or src.exists()):
@@ -267,16 +274,17 @@ def main():
                         raise ValueError("Missing systematic trees")
                 success(src.name)
                 print(f"[existing] {out}")
-                continue
+                return
             if a.plan_only:
-                continue
+                return
             stage = "hadd"
             merged.mkdir(parents=True,exist_ok=True)
             merge(files,src,key!="data",resume=a.keep_going and not a.rehadd)
             if a.merge_only:
                 success(src.name)
-                continue
+                return
             stage = "skim"
+            print(f"[skim] {a.y} {src.name}", flush=True)
             skim.mkdir(parents=True,exist_ok=True)
             with tempfile.TemporaryDirectory(dir=skim) as tmp:
                 target = Path(tmp)/out.name
@@ -290,6 +298,15 @@ def main():
             print(f"[OK] {out}")
         except Exception as exc:
             failed(src.name, stage, exc)
+
+    print(f"[batch] {a.y} samples={len(jobs)} jobs={a.jobs}", flush=True)
+    if a.jobs == 1:
+        for item in jobs.items():
+            process_sample(item)
+    else:
+        # Each worker waits for its own hadd and skim subprocesses in sequence.
+        with ThreadPoolExecutor(max_workers=a.jobs) as pool:
+            list(pool.map(process_sample, jobs.items()))
     if a.keep_going:
         if not groups and not failures:
             print(f"[info] {a.y} no matching samples to process")
