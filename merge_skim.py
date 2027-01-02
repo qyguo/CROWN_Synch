@@ -7,6 +7,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 import uproot
 from scripts.samples_vbf import identify, output_name, canonical_year, LUMI, FILTER
@@ -76,12 +77,31 @@ def partition(files, manifest, year):
     cut = min(len(names)-1, round(0.8*len(names)))
     parts = {"2025": names[:cut], "2026": names[cut:]}
     manifest.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        with manifest.open("x") as f:
-            json.dump(parts, f, indent=2)
-    except FileExistsError:
-        if json.loads(manifest.read_text()) != parts:
-            raise ValueError(f"Input filenames changed since {manifest}. Check both years.")
+    # Same-directory rename publishes only complete JSON. mkdir serializes
+    # writers across lxplus hosts without relying on flock support on EOS.
+    lock = manifest.with_suffix(".json.lock")
+    deadline = time.monotonic() + 60
+    while not manifest.exists():
+        try:
+            lock.mkdir()
+        except FileExistsError:
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"Check for a stale writer lock: {lock}")
+            time.sleep(0.25)
+            continue
+        try:
+            if not manifest.exists():
+                with tempfile.TemporaryDirectory(dir=manifest.parent) as tmp:
+                    staging = Path(tmp)/manifest.name
+                    staging.write_text(json.dumps(parts, indent=2))
+                    staging.replace(manifest)
+                print(f"[manifest created] {manifest}", flush=True)
+        finally:
+            lock.rmdir()
+    saved = json.loads(manifest.read_text())
+    if saved != parts:
+        raise ValueError(f"Input filenames changed since {manifest}. Check both years.")
+    parts = saved
     print(f"[split] {year}: {len(parts[year])}/{len(names)} files, {manifest}",flush=True)
     return [by_name[n] for n in parts[year]]
 
@@ -189,14 +209,18 @@ def main():
             if key != "data" and (key in FILTER or a.shared_backgrounds_only or a.share_all_mc):
                 tag = key if key in FILTER else Path(output_name(Path(name),key)).stem
                 try:
+                    manifest = a.o/"manifests"/(tag+".json")
+                    # Each year verifies its own complete list against the same
+                    # manifest. Only scan the peer's files on creation or audit.
                     if a.peer_dir:
                         matches = peers.get(output_name(Path(name),key), [])
                         if len(matches) != 1:
                             raise ValueError(f"Expected one corresponding peer sample, got {matches}")
-                        other = sorted(f.name for f in matches[0].rglob("*.root"))
-                        if other != sorted(f.name for f in groups[name]):
-                            raise ValueError(f"Different ROOT filenames in {matches[0]}")
-                    groups[name] = partition(groups[name], a.o/"manifests"/(tag+".json"), a.y)
+                        if a.plan_only or not manifest.exists():
+                            other = sorted(f.name for f in matches[0].rglob("*.root"))
+                            if other != sorted(f.name for f in groups[name]):
+                                raise ValueError(f"Different ROOT filenames in {matches[0]}")
+                    groups[name] = partition(groups[name], manifest, a.y)
                 except Exception as exc:
                     failed(name, "split", exc)
                     del groups[name]
