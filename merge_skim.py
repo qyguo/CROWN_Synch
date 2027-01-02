@@ -15,17 +15,19 @@ from scripts.samples_vbf import identify, output_name, canonical_year, LUMI, FIL
 def inspect(path, mc):
     with uproot.open(path) as f:
         t = f["ntuple"]
-        if ("genWeight" in t) != mc:
+        # Empty CROWN MC snapshots can have no branches. Still require valid metadata.
+        if (t.num_entries or not mc) and ("genWeight" in t) != mc:
             raise ValueError(f"Unexpected data/MC schema in {path}")
         weights = f["conditions"]["genEventSumw"].array(library="np") if mc else []
-        if mc and not len(weights):
-            raise ValueError(f"Missing sumw in {path}")
-        return t.num_entries, math.fsum(weights), t.typenames()
+        if mc and (not len(weights) or not all(math.isfinite(w) for w in weights)):
+            raise ValueError(f"Missing or nonfinite genEventSumw in {path}")
+        return t.num_entries, math.fsum(weights), t.typenames() if t.num_entries else None
 
 
 def merge(files, dest, mc, resume=False):
     total = empty = 0
     sums = []
+    empty_mc = []
     schema = None
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         listing = Path(tmp)/"inputs.txt"
@@ -37,11 +39,16 @@ def merge(files, dest, mc, resume=False):
                 sums.append(sw)
                 total += n
                 empty += n == 0
-                if not mc and not n:
+                if not n:
+                    if mc:
+                        empty_mc.append(path)
                     continue
                 if schema is not None and types != schema:
                     raise ValueError(f"Inconsistent ntuple schema: {path}")
                 schema = types
+                print(path, file=out)
+            # First input defines the event schema. Keep empty MC last for conditions and cutflow.
+            for path in empty_mc:
                 print(path, file=out)
         print(f"[merge] {dest.name} entries={total} empty={empty} sumw={math.fsum(sums)}", flush=True)
         if not total:
@@ -95,6 +102,7 @@ def main():
     p.add_argument("--merge-only",action="store_true")
     p.add_argument("--pattern",default="*",help="Sample directory glob, e.g. Muon*")
     p.add_argument("--skip", action="append", default=[], help="Case-insensitive sample glob, repeatable")
+    p.add_argument("--rehadd", action="store_true", help="Rebuild merged files and rerun skim even when outputs exist")
     p.add_argument("--keep-going", action="store_true")
     p.add_argument("--peer-dir", type=Path, help="Check each shared sample against the other year")
     p.add_argument("--retry-failed", action="store_true", help="Only retry recorded failures")
@@ -223,9 +231,9 @@ def main():
         src,key,files = candidates[0]
         stage = "existing output"
         try:
-            if not a.keep_going and (out.exists() or src.exists()):
+            if not a.rehadd and not a.keep_going and (out.exists() or src.exists()):
                 raise FileExistsError(f"Existing output for {src.name}: {out} or {src}")
-            if not a.merge_only and out.exists():
+            if not a.rehadd and not a.merge_only and out.exists():
                 with uproot.open(out) as f:
                     tree = f["data_two_jet_m110To150_VBF"]
                     if "eventWeight" not in tree:
@@ -240,7 +248,7 @@ def main():
                 continue
             stage = "hadd"
             merged.mkdir(parents=True,exist_ok=True)
-            merge(files,src,key!="data",resume=a.keep_going)
+            merge(files,src,key!="data",resume=a.keep_going and not a.rehadd)
             if a.merge_only:
                 success(src.name)
                 continue
